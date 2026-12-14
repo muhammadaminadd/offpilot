@@ -90,20 +90,48 @@ def test_eof_never_approves():
     assert ui.confirm(ToolCall("write_file", {"path": "x"}), None) == "n"
 
 
-def test_header_fits_narrow_terminal():
+def _agent():
     from pathlib import Path
     from types import SimpleNamespace
-
-    from offpilot.cli import header, short_path
-    agent = SimpleNamespace(
+    return SimpleNamespace(
         cfg=SimpleNamespace(model="qwen3.5:9b", base_url="http://localhost:11434/v1", tool_mode="auto"),
         ws=SimpleNamespace(root=Path("/private/tmp/claude-501/s/462569190629/scratchpad/try-project")),
         perms=SimpleNamespace(mode="ask"))
+
+
+def test_header_fits_narrow_terminal():
+    from pathlib import Path
+
+    from offpilot.cli import header, short_path
     for width in (40, 60, 80):
         console = Console(file=io.StringIO(), width=width)
-        header(console, agent)
-        lines = console.file.getvalue().splitlines()
-        assert all(len(ln) <= width for ln in lines), (width, lines)
-        assert "mode ask" in console.file.getvalue() and "try-project" in console.file.getvalue()
+        header(console, _agent())
+        out = console.file.getvalue()
+        assert all(len(ln) <= width for ln in out.splitlines()), (width, out)
+        assert "mode ask" in out and "try-project" in out
     assert short_path(Path("/a/bb/scratchpad/try-project"), 24) == "…/scratchpad/try-project"
     assert short_path(Path.home() / "x", 80) == "~/x"
+
+
+def test_output_survives_terminal_narrowing():
+    """Printed at 120 columns, then re-wrapped by a narrower terminal: no borders, no blank wrapped rows."""
+    import re
+    from pathlib import Path
+
+    from rich.cells import cell_len, chop_cells
+
+    from offpilot.cli import Markdown, RichUI, TrimmedFile, header, render_diff, show_user_message
+    from offpilot.tools import Change
+    buf = io.StringIO()
+    console = Console(file=TrimmedFile(buf), width=120, force_terminal=True, color_system="truecolor")
+    header(console, _agent())
+    show_user_message(console, "fix calc.py\nand add tests")
+    RichUI(console, interactive=True).on_tool_start(ToolCall("run", {"command": "pytest -q tests/"}), None)
+    console.print(render_diff(Change(Path("calc.py"), "calc.py", "a = 1\n", "a = 2\n")))
+    console.print(Markdown("# Title\n\nSome answer text.\n\n---\n\n```python\nprint(1)\n```\n"))
+    lines = re.sub(r"\x1b\[[0-9;]*m", "", buf.getvalue()).replace("\u00a0", " ").splitlines()
+    assert not any(ch in "".join(lines) for ch in "│╭╮╰╯┃━")
+    for narrow in (60, 40):
+        for ln in lines:
+            rows = chop_cells(ln, narrow) if cell_len(ln) > narrow else [ln]
+            assert all(r.strip() for r in rows[1:]), (narrow, ln)

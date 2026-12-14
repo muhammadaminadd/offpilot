@@ -5,14 +5,15 @@ from __future__ import annotations
 import argparse
 import difflib
 import os
+import re
 import sys
 from pathlib import Path
 
+from rich.cells import cell_len
 from rich.console import Console, Group
 from rich.live import Live
-from rich.markdown import Markdown
-from rich.padding import Padding
-from rich.panel import Panel
+from rich.markdown import Heading, HorizontalRule
+from rich.markdown import Markdown as RichMarkdown
 from rich.spinner import Spinner
 from rich.syntax import Syntax
 from rich.text import Text
@@ -148,8 +149,10 @@ class RichUI:
         if change is not None:
             self.console.print(render_diff(change))
         elif call.name == "run":
-            self.console.print(Panel(Syntax(str(call.args.get("command", "")), "bash", word_wrap=True),
-                                     border_style="yellow", expand=False))
+            cmd = str(call.args.get("command", ""))
+            code = Syntax(cmd, "bash", background_color="default").highlight(cmd)
+            code.rstrip()
+            self.console.print(Text("$ ", style="bold yellow") + code)
 
     def confirm(self, call: ToolCall, change: Change | None) -> str:
         if self.auto_yes:
@@ -271,6 +274,39 @@ def pick_model(models: list[str], console: Console) -> str:
             return raw
 
 
+# ------------------------------------------------- reflow-safe output
+# The terminal may be narrowed after something is printed (a resized panel); it then re-wraps old
+# lines. So nothing is padded or bordered out to the terminal width: such lines shatter on re-wrap.
+
+class _LeftHeading(Heading):
+    LEVEL_ALIGN = {}  # rich centres h1 with leading spaces
+
+
+class _ShortRule(HorizontalRule):
+    def __rich_console__(self, console, options):
+        yield Text("─" * min(40, options.max_width), style="markdown.hr")
+
+
+class Markdown(RichMarkdown):
+    elements = {**RichMarkdown.elements, "heading_open": _LeftHeading, "hr": _ShortRule}
+
+
+_TRAILING = re.compile(r"(?:[ ]|\x1b\[[0-9;]*m)+(?=\r?\n)")
+
+
+class TrimmedFile:
+    """Stdout wrapper that drops the spaces rich pads each line with (styles are kept)."""
+
+    def __init__(self, file):
+        self._file = file
+
+    def write(self, text: str) -> int:
+        return self._file.write(_TRAILING.sub(lambda m: "".join(re.findall(r"\x1b\[[0-9;]*m", m[0])), text))
+
+    def __getattr__(self, name):
+        return getattr(self._file, name)
+
+
 # ---------------------------------------------------------------- REPL
 
 # Light text on mid-dark grey: ~9:1 contrast, readable on both dark and light terminal themes.
@@ -292,32 +328,16 @@ def short_path(path: Path, width: int) -> str:
     return "…" + s[-(width - 1):]
 
 
-def _pack(segments: list[tuple[str, str]], width: int, sep: str = " · ") -> Text:
-    """Join (text, style) segments with sep, starting a new line where the next one would not fit."""
-    out, used = Text(), 0
-    for seg, style in segments:
-        if used and used + len(sep) + len(seg) > width:
-            out.append("\n")
-            used = 0
-        elif used:
-            out.append(sep, style="dim")
-            used += len(sep)
-        out.append(seg, style=style)
-        used += len(seg)
-    return out
-
-
 def header(console: Console, agent: Agent) -> None:
+    """Plain lines, no box: a terminal re-wraps plain text cleanly when it is narrowed later."""
     cfg, root = agent.cfg, agent.ws.root
     instr = load_instructions(root).split(":", 1)[0].replace("Project instructions from ", "")
-    inner = max(10, console.width - 4)  # border + padding
-    top = [(f"offpilot {__version__} ·", "bold"), (cfg.model, "cyan"), (f"@ {cfg.base_url}", "")]
-    bottom = [(short_path(root, inner), "dim")] + ([(instr + " loaded", "dim")] if instr else []) + [
-        (f"mode {agent.perms.mode}", "dim"), (f"tools {cfg.tool_mode}", "dim"), ("/help", "dim")]
-    body = _pack(top, inner, " ")
-    body.append("\n")
-    body.append_text(_pack(bottom, inner))
-    console.print(Panel.fit(body, border_style="cyan"))
+    url = cfg.base_url.removeprefix("http://")
+    console.print(Text.assemble((f"offpilot {__version__}", "bold"), (" · ", "dim"), (cfg.model, "cyan"),
+                                (f" · {url}", "dim")))
+    console.print(short_path(root, max(10, console.width)), style="dim", markup=False, highlight=False)
+    console.print(" · ".join([instr + " loaded"] * bool(instr) + [
+        f"mode {agent.perms.mode}", f"tools {cfg.tool_mode}", "/help"]), style="dim", highlight=False)
 
 
 def clear_screen(console: Console) -> None:
@@ -329,13 +349,14 @@ def clear_screen(console: Console) -> None:
 
 def show_user_message(console: Console, text: str) -> None:
     """Echo what the user typed as its own block, so it stands apart from the model's output."""
-    lines = text.splitlines() or [""]
-    body = Text("\n".join(("› " if i == 0 else "  ") + ln for i, ln in enumerate(lines)))
+    lines = [("› " if i == 0 else "  ") + ln for i, ln in enumerate(text.splitlines() or [""])]
     if console.no_color or console.color_system is None:
-        body.stylize("bold")
-        console.print(body)
-    else:
-        console.print(Padding(body, (0, 1), style=USER_STYLE, expand=True))
+        console.print(Text("\n".join(lines), style="bold"))
+        return
+    # Background only as wide as the text (not the terminal), padded with NBSP so trimming keeps it.
+    width = max(cell_len(ln) for ln in lines) + 1
+    console.print(Text("\n".join("\u00a0" + ln + "\u00a0" * (width - cell_len(ln)) for ln in lines),
+                       style=USER_STYLE))
 
 def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
     # Some embedded terminals never answer cursor-position requests; prompt_toolkit then prints a warning.
@@ -496,7 +517,7 @@ def main(argv: list[str] | None = None) -> None:
         # so output follows resizes (some embedded terminals export a stale COLUMNS).
         os.environ.pop("COLUMNS", None)
         os.environ.pop("LINES", None)
-    console = Console(stderr=oneshot)
+    console = Console(file=TrimmedFile(sys.stderr if oneshot else sys.stdout))
 
     models = connect(cfg, console, interactive and not oneshot and not args.list_models)
     if args.list_models:
@@ -515,7 +536,7 @@ def main(argv: list[str] | None = None) -> None:
         answer = run_turn(agent, ui, console, prompt.strip())
         if answer is None:
             raise SystemExit(1)
-        out = Console()
+        out = Console(file=TrimmedFile(sys.stdout))
         out.print(Markdown(answer) if out.is_terminal else answer, markup=False)
         return
 
