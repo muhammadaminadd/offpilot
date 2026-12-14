@@ -30,7 +30,24 @@ def test_reasoning_line_shown_when_reply_is_only_a_tool_call():
     ui.begin_stream()
     ui.on_reasoning("The user wants the bug fixed. I should read calc.py first.")
     ui.end_stream("")
+    assert "I should read calc.py first." not in console.file.getvalue()  # only once a tool follows
+    ui.on_tool_start(ToolCall("read_file", {"path": "calc.py"}), None)
     assert "I should read calc.py first." in console.file.getvalue()
+
+
+def test_empty_reply_thought_is_not_shown_twice(fake_model, tmp_path):
+    """Thinking model ends a step with reasoning only, then (nudged) restates it as the answer."""
+    from offpilot import config
+    from offpilot.agent import Agent
+    from offpilot.permissions import Permissions
+    from offpilot.tools import Workspace
+    answer = "No README found; the echo command printed hello."
+    fake_model.script({"reasoning": answer}, {"reasoning": "I already answered.", "text": answer})
+    ui, console = make_ui([])
+    agent = Agent(config.Config(base_url=fake_model.base_url, model="qwen2.5-coder:7b"), Workspace(tmp_path),
+                  Permissions("ask"), ui)
+    assert agent.run("check the readme") == answer
+    assert console.file.getvalue().count("No README found") == 1
 
 
 def test_user_message_block_keeps_lines_and_has_background():

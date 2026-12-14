@@ -96,6 +96,7 @@ class RichUI:
         self.buffer = ""
         self.reasoning = ""
         self.pending = ""  # oneshot: text shown only if more work follows
+        self.thought = ""  # last reasoning of a reply with no words, shown only if a tool call follows
 
     # -- streaming --
     def _render(self):
@@ -109,7 +110,7 @@ class RichUI:
         return Group(Spinner("dots", Text("writing…", style="dim")), Text(tail, style="dim"))
 
     def begin_stream(self):
-        self.buffer, self.reasoning = "", ""
+        self.buffer, self.reasoning, self.thought = "", "", ""
         if self.console.is_terminal:
             self.live = Live(get_renderable=self._render, console=self.console, transient=True,
                              refresh_per_second=10)
@@ -129,19 +130,25 @@ class RichUI:
     def end_stream(self, text):
         self.stop()
         if not text:
-            # tool call with no words: keep the model's last thought visible so the user knows why
-            thought = " ".join(self.reasoning.split())
-            if thought and not self.oneshot:
-                self.console.print(Text("💭 " + (thought if len(thought) <= 160 else "…" + thought[-159:]),
-                                        style="dim italic"))
+            # No words. If a tool call follows, its thought explains why (see _show_thought). If none
+            # follows, the reply was empty and the model is asked again: its answer usually restates
+            # this thought, so printing it here would show the same text twice.
+            self.thought = "" if self.oneshot else " ".join(self.reasoning.split())
             return
         if self.oneshot:
             self.pending = text
         else:
             self.console.print(Markdown(text))
 
+    def _show_thought(self):
+        if self.thought:
+            t = self.thought
+            self.console.print(Text("💭 " + (t if len(t) <= 160 else "…" + t[-159:]), style="dim italic"))
+            self.thought = ""
+
     # -- tools --
     def on_tool_start(self, call: ToolCall, change: Change | None):
+        self._show_thought()
         if self.pending:
             self.console.print(Markdown(self.pending), style="dim")
             self.pending = ""
@@ -195,6 +202,7 @@ class RichUI:
 
     def notice(self, message):
         self.stop()
+        self._show_thought()  # e.g. "empty reply twice": the thought is all the user gets
         self.console.print(f"[yellow]› {message}[/]")
 
 
