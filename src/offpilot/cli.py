@@ -440,18 +440,20 @@ def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
         agent.perms.cycle()
         event.app.invalidate()
 
-    def toolbar():
-        pct = min(100, agent.tokens() * 100 // max(1, agent.context_tokens))
-        return f" {agent.cfg.model} · mode: {agent.perms.mode} (Shift+Tab) · context {pct}% · /help "
+    # The mode sits in the prompt itself: prompt_toolkit hides bottom_toolbar when CPR is off (see above).
+    mode_style = {"ask": "ansibrightblack", "auto-edit": "ansiyellow", "plan": "ansicyan", "yolo": "ansired bold"}
+
+    def prompt_message():
+        return [(mode_style[agent.perms.mode], f"{agent.perms.mode} "), ("", "› ")]
 
     hist = config.config_dir() / "history"
     hist.parent.mkdir(parents=True, exist_ok=True)
     session = PromptSession(history=FileHistory(str(hist)), key_bindings=kb, multiline=True,
-                            completer=WordCompleter(commands, sentence=True), bottom_toolbar=toolbar,
+                            completer=WordCompleter(commands, sentence=True),
                             erase_when_done=True)  # the typed text is re-drawn by show_user_message
     while True:
         try:
-            line = session.prompt("› ").strip()
+            line = session.prompt(prompt_message).strip()
         except KeyboardInterrupt:
             continue
         except EOFError:

@@ -9,6 +9,8 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 - Renamed from kodchi to offpilot: command `offpilot`, env vars `OFFPILOT_*`, config dir `offpilot`,
   project instructions file `OFFPILOT.md`.
+- The permission mode is shown in the prompt (`ask ›`) and changes live with Shift+Tab; the bottom
+  status bar was removed because it never rendered with cursor-position requests turned off.
 
 ### Added
 - The interactive TUI clears the screen on start so the header is at the top (scrollback is kept);

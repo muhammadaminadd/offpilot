@@ -15,11 +15,14 @@ compacted automatically.
 
 ```text
 $ offpilot
-╭────────────────────────────────────────────────────────────────╮
-│ offpilot 0.1.0 · qwen2.5-coder:7b @ http://localhost:11434/v1    │
-│ ~/code/calc  ·  AGENTS.md loaded  ·  mode ask  ·  /help        │
-╰────────────────────────────────────────────────────────────────╯
-› the add() function returns wrong results, fix it and run the tests
+              ██
+          ████       offpilot 0.1.0
+      ████████       qwen2.5-coder:7b · localhost:11434/v1
+██████████████       ~/code/calc
+      ████  ██       AGENTS.md loaded · mode ask · tools auto · /help
+        ██
+────────────────────────────────────────────────
+ask › the add() function returns wrong results, fix it and run the tests
 ● read_file(calc.py)
   ⎿ read 12 lines
 ● edit_file(calc.py)
@@ -32,16 +35,15 @@ $ offpilot
  Apply this change?  [y]es / [n]o / [a]lways (all edits, this session) · or type what to do instead › y
   ⎿ updated calc.py (12 lines)
 ● run(python -m pytest -q)
-╭──────────────────────╮
-│ python -m pytest -q  │
-╰──────────────────────╯
+$ python -m pytest -q
  Run this command?  [y]es / [n]o / [a]lways (this command, this session) · or type what to do instead › a
   ⎿ exit code 0
     4 passed in 0.02s
 Fixed add() in calc.py: it subtracted instead of adding. All 4 tests pass.
-›
- qwen2.5-coder:7b · mode: ask (Shift+Tab) · context 9% · /help
+ask ›
 ```
+
+The word before `›` is the permission mode; **Shift+Tab** cycles it (`ask` → `auto-edit` → `plan` → `yolo`).
 
 ## Why offpilot
 
