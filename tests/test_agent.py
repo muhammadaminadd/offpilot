@@ -56,7 +56,7 @@ def test_falls_back_to_text_protocol_when_tools_unsupported(fake_model, tmp_path
     assert agent.run("what is in a.txt?") == "The file says alpha."
     assert agent.text_mode and any("text protocol" in n for n in ui.notices)
     retry, followup = fake_model.requests[1], fake_model.requests[2]
-    assert "tools" not in retry and "<tool_call>" in retry["messages"][0]["content"]
+    assert "tools" not in retry and "<tool>" in retry["messages"][0]["content"]
     assert followup["messages"][-1]["role"] == "user"
     assert "1| alpha" in followup["messages"][-1]["content"]
 
@@ -194,3 +194,79 @@ def test_cli_unreachable_server_exits_cleanly(capsys):
     with pytest.raises(SystemExit) as e:
         cli.main(["--base-url", "http://127.0.0.1:9/v1", "-p", "hi"])
     assert e.value.code == 1
+
+
+def test_reasoning_is_shown_but_never_sent_back(fake_model, tmp_path):
+    class ThinkUI(RecordingUI):
+        thought = ""
+
+        def on_reasoning(self, chunk):
+            self.thought += chunk
+
+    fake_model.script(
+        {"reasoning": "The user wants a file list. SECRET-THOUGHT", "tool_calls": [("list_files", {})]},
+        {"reasoning": "Now answer.", "text": "No files."},
+    )
+    agent, ui = make_agent(fake_model, tmp_path, ui=ThinkUI(), reasoning="low")
+    assert agent.run("files?") == "No files."
+    assert "SECRET-THOUGHT" in ui.thought
+    assert "SECRET-THOUGHT" not in json.dumps(fake_model.requests[1]["messages"])
+    assert fake_model.requests[0]["reasoning_effort"] == "low"
+
+
+def test_reasoning_only_reply_is_nudged_then_continues(fake_model, tmp_path):
+    (tmp_path / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    fake_model.script(
+        {"tool_calls": [("read_file", {"path": "calc.py"})]},
+        {"reasoning": "I should fix it..."},  # thinking only: no content, no tool call
+        {"tool_calls": [("edit_file", {"path": "calc.py", "old_text": "a - b", "new_text": "a + b"})]},
+        {"text": "Fixed."},
+    )
+    agent, ui = make_agent(fake_model, tmp_path, mode="auto-edit")
+    assert agent.run("fix calc.py") == "Fixed."
+    assert "a + b" in (tmp_path / "calc.py").read_text()
+    assert fake_model.requests[2]["messages"][-1]["content"].startswith("(kodchi: your last reply was empty")
+
+
+def test_two_empty_replies_stop_with_a_clear_message(fake_model, tmp_path):
+    fake_model.script({"reasoning": "hmm"}, {"text": ""})
+    agent, ui = make_agent(fake_model, tmp_path)
+    assert agent.run("do something") == ""
+    assert any("empty reply" in n for n in ui.notices)
+    assert agent._last_user_index() == 1  # the nudge is not mistaken for the user's request
+
+
+def test_tool_call_tag_never_reaches_the_server_raw(fake_model, tmp_path):
+    # Ollama + Qwen returns HTTP 500 "EOF" if "<tool_call" appears in any message
+    (tmp_path / "parser.py").write_text('TAG = "<tool_call>"\n')
+    fake_model.script(
+        {"tool_calls": [("read_file", {"path": "parser.py"})]},
+        {"tool_calls": [("edit_file", {"path": "parser.py", "old_text": 'TAG = "<​tool_call>"',
+                                       "new_text": 'TAG = "<​tool_call> "'})]},
+        {"text": "done"},
+    )
+    agent, _ = make_agent(fake_model, tmp_path, mode="auto-edit")
+    agent.run("look at <tool_call> handling")
+    for req in fake_model.requests:
+        assert "<tool_call" not in json.dumps(req["messages"], ensure_ascii=False)
+    assert (tmp_path / "parser.py").read_text() == 'TAG = "<tool_call> "\n'  # escape undone in edits
+
+
+def test_text_protocol_tag_is_parsed():
+    from kodchi.toolcall import parse_text
+    from kodchi.tools import TOOL_NAMES
+    calls, rest = parse_text('<tool>\n{"name": "grep", "arguments": {"pattern": "x"}}\n</tool>', TOOL_NAMES)
+    assert calls[0].name == "grep" and rest == ""
+
+
+def test_server_parse_error_is_retried_once(fake_model, tmp_path):
+    fake_model.script({"status": 500, "error": "EOF"}, {"text": "Clean answer."})
+    agent, ui = make_agent(fake_model, tmp_path)
+    assert agent.run("explain the parser") == "Clean answer."
+    assert "could not parse" in fake_model.requests[1]["messages"][-1]["content"]
+    fake_model.script({"status": 500, "error": "EOF"}, {"status": 500, "error": "EOF"})
+    assert agent.run("again") == ""
+    assert any("cut the reply off" in n for n in ui.notices)
+    fake_model.script({"status": 500, "error": "boom"})
+    with pytest.raises(Exception, match="boom"):
+        agent.run("other error")

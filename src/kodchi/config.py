@@ -31,6 +31,7 @@ class Config:
     mode: str = "ask"  # ask | auto-edit | plan | yolo
     allow_commands: list[str] = field(default_factory=list)  # exact commands never asked
     request_timeout: int = 600  # seconds for one model reply
+    reasoning: str = ""  # thinking models: none | low | medium | high; empty = server default
 
     def endpoint_is_local(self) -> bool:
         from urllib.parse import urlparse
@@ -46,6 +47,7 @@ ENV = {
     "tool_mode": "KODCHI_TOOL_MODE",
     "context_tokens": "KODCHI_CONTEXT",
     "mode": "KODCHI_MODE",
+    "reasoning": "KODCHI_REASONING",
 }
 
 
@@ -78,6 +80,8 @@ def _apply(cfg: Config, data: dict, source: str) -> None:
         setattr(cfg, key, value)
     if cfg.tool_mode not in ("auto", "native", "text"):
         raise SystemExit(f"kodchi: tool_mode must be auto, native or text (got {cfg.tool_mode!r})")
+    if cfg.reasoning not in ("", "none", "low", "medium", "high"):
+        raise SystemExit(f"kodchi: reasoning must be none, low, medium or high (got {cfg.reasoning!r})")
     if cfg.mode not in ("ask", "auto-edit", "plan", "yolo"):
         raise SystemExit(f"kodchi: mode must be ask, auto-edit, plan or yolo (got {cfg.mode!r})")
 

@@ -18,6 +18,25 @@ KNOWN_SERVERS = [
 ]
 
 
+# Ollama's Qwen tool-call parser fails with HTTP 500 "EOF" when "<tool_call" appears in ANY message
+# (a file the model read, the user's prompt...). We send it with a zero-width space and undo that
+# in tool arguments (see unescape).
+TRAP, ESCAPED = "<tool_call", "<\u200btool_call"
+
+
+def escape_messages(messages: list[dict]) -> list[dict]:
+    return [{**m, "content": m["content"].replace(TRAP, ESCAPED)}
+            if isinstance(m.get("content"), str) and TRAP in m["content"] else m for m in messages]
+
+
+def unescape(value):
+    if isinstance(value, str):
+        return value.replace(ESCAPED, TRAP)
+    if isinstance(value, dict):
+        return {k: unescape(v) for k, v in value.items()}
+    return value
+
+
 class ModelError(Exception):
     """The endpoint answered with an error or could not be reached."""
 
@@ -69,11 +88,14 @@ def stream_chat(
     tools: list[dict] | None,
     temperature: float,
     timeout: float,
+    reasoning: str = "",
 ) -> Iterator[tuple[str, object]]:
     """Yield ("text", str) | ("reasoning", str) | ("tool_calls", list) | ("finish", str)."""
-    body: dict = {"model": model, "messages": messages, "stream": True, "temperature": temperature}
+    body: dict = {"model": model, "messages": escape_messages(messages), "stream": True, "temperature": temperature}
     if tools:
         body["tools"] = tools
+    if reasoning:  # thinking models: none | low | medium | high
+        body["reasoning_effort"] = reasoning
     try:
         resp = _request(base_url + "/chat/completions", api_key, body, timeout)
     except urllib.error.HTTPError as e:

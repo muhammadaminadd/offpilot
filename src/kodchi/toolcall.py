@@ -1,6 +1,7 @@
 """Tool-call extraction: native streamed deltas and a forgiving text protocol.
 
 Small local models often print a tool call instead of emitting a native one. We accept:
+  <tool>{"name": "...", "arguments": {...}}</tool>                    (kodchi's text protocol)
   <tool_call>{"name": "...", "arguments": {...}}</tool_call>          (Hermes / Qwen 2.5)
   <tool_call><function=NAME><parameter=KEY>value</parameter></function></tool_call>  (Qwen3-Coder)
   ```json {"name": "...", "arguments": {...}} ```                       (fenced JSON)
@@ -16,7 +17,7 @@ import uuid
 from dataclasses import dataclass, field
 
 _DECODER = json.JSONDecoder(strict=False)  # strict=False: raw newlines inside strings are fine
-_TAG = re.compile(r"<(tool_call|tool_use|function_call)>(.*?)(?:</\1>|$)", re.S)
+_TAG = re.compile(r"<(tool_call|tool_use|function_call|tool)>(.*?)(?:</\1>|$)", re.S)
 _FENCE = re.compile(r"```(?:json|tool_call|tool)?\s*\n(.*?)```", re.S)
 _QWEN_FN = re.compile(r"<function=([\w.-]+)>(.*?)(?:</function>|$)", re.S)
 _QWEN_PARAM = re.compile(r"<parameter=([\w.-]+)>(.*?)</parameter>", re.S)
@@ -138,7 +139,7 @@ def parse_text(text: str, names: set[str]) -> tuple[list[ToolCall], str]:
     for m in _TAG.finditer(text):
         if (call := _parse_block(m.group(2), names)) is not None:
             calls.append(call)
-    if calls or "<tool_call>" in text:
+    if calls or "<tool_call>" in text or "<tool>" in text:
         return calls, _TAG.sub("", text).strip()
     if _QWEN_FN.search(text):  # <function=...> without the outer tag
         call = _parse_block(text[text.index("<function="):], names)

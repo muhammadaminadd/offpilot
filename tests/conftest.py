@@ -12,6 +12,7 @@ import pytest
 class FakeModel:
     """Replies are consumed in order. Each reply is a dict:
     {"text": "..."}                       streamed content
+    {"reasoning": "..."}                  streamed thinking (delta.reasoning, empty content)
     {"tool_calls": [(name, args_dict)]}   native tool calls (arguments streamed in fragments)
     {"status": 400, "error": "..."}       HTTP error
     """
@@ -59,6 +60,8 @@ def _handler(model: FakeModel):
                 chunk = {"choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
                 self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
 
+            for i in range(0, len(reply.get("reasoning", "")), 9):  # Ollama: delta.reasoning
+                send({"content": "", "reasoning": reply["reasoning"][i:i + 9]})
             text = reply.get("text", "")
             for i in range(0, len(text), 7):
                 send({"content": text[i:i + 7]})

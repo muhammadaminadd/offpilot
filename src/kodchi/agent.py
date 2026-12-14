@@ -15,6 +15,9 @@ from .tools import TOOL_NAMES, WRITE_TOOLS, Change, ToolError, Workspace, openai
 
 INSTRUCTION_FILES = ("AGENTS.md", "KODCHI.md", "CLAUDE.md", ".github/copilot-instructions.md")
 SUMMARY_PREFIX = "Summary of the earlier conversation:\n"
+NUDGE = "(kodchi: your last reply was empty. Continue the task: call a tool, or give your final answer.)"
+PARSE_NUDGE = ("(kodchi: the model server could not parse your last reply and dropped it. Reply again; to "
+               "mention tool-call tags in prose, write tool_call without angle brackets.)")
 
 
 class UI(Protocol):
@@ -79,8 +82,8 @@ class Agent:
         if self.text_mode:
             parts.append(
                 "Tools:\n" + text_protocol_doc() + "\n\nTo call a tool, reply with only this block "
-                "(one call per reply) and wait for the result:\n<tool_call>\n"
-                '{"name": "read_file", "arguments": {"path": "README.md"}}\n</tool_call>\n'
+                "(one call per reply) and wait for the result:\n<tool>\n"
+                '{"name": "read_file", "arguments": {"path": "README.md"}}\n</tool>\n'
                 "Arguments are JSON; escape newlines and quotes in strings. "
                 "When no tool is needed, answer normally.")
         if instr := load_instructions(self.ws.root):
@@ -94,10 +97,38 @@ class Agent:
     def run(self, user_text: str) -> str:
         self.messages.append({"role": "user", "content": user_text})
         seen: dict[str, int] = {}
+        empty = server_parse_errors = 0
         try:
             for _ in range(self.cfg.max_steps):
                 self.maybe_compact()
-                text, calls = self.generate()
+                try:
+                    text, calls = self.generate()
+                except client.ModelError as e:
+                    # Ollama aborts with "EOF" when a Qwen model writes its own tool-call tag in a
+                    # form Ollama cannot parse (e.g. while quoting code). Ask once for a clean reply.
+                    if "EOF" not in str(e):
+                        raise
+                    server_parse_errors += 1
+                    partial = getattr(e, "partial", "")
+                    if server_parse_errors > 1:
+                        self.ui.end_stream(partial)
+                        self.ui.notice("the server cut the reply off again: Ollama fails when a Qwen model "
+                                       "writes its own tool-call tag in an answer. Ask it to avoid quoting "
+                                       "that tag, or use another model.")
+                        self.messages.append({"role": "assistant", "content": partial or "(no reply)"})
+                        return partial
+                    self.ui.notice("the server could not parse the model's reply; asking it to answer again")
+                    self.messages.append({"role": "user", "content": PARSE_NUDGE})
+                    continue
+                if not calls and not text.strip():
+                    # thinking models sometimes end a turn with reasoning only: nudge once, then give up
+                    empty += 1
+                    if empty == 1:
+                        self.messages.append({"role": "user", "content": NUDGE})
+                        continue
+                    self.ui.notice("the model returned an empty reply twice; try rephrasing, /compact, "
+                                   "or --think none")
+                    return ""
                 if not calls:
                     self.messages.append({"role": "assistant", "content": text})
                     return text
@@ -134,16 +165,19 @@ class Agent:
         else:
             calls, clean = parse_text(clean, TOOL_NAMES)
         self.ui.end_stream(clean)
+        if self.last_finish == "length" and not calls:
+            self.ui.notice("the reply was cut off by the server's token limit (finish_reason=length)")
         self._check_server_context()
         return clean if not self.text_mode else strip_think(text), calls
 
     def _stream(self, tools):
         text, acc = "", {}
+        self.last_finish = ""
         self.ui.begin_stream()
         try:
             for kind, value in client.stream_chat(
                 self.cfg.base_url, self.cfg.api_key, self.cfg.model, self.messages, tools,
-                self.cfg.temperature, self.cfg.request_timeout,
+                self.cfg.temperature, self.cfg.request_timeout, self.cfg.reasoning,
             ):
                 if kind == "text":
                     text += value
@@ -152,8 +186,13 @@ class Agent:
                     self.ui.on_reasoning(value)
                 elif kind == "tool_calls":
                     merge_deltas(acc, value)
+                elif kind == "finish":
+                    self.last_finish = str(value)
         except OSError as e:  # connection dropped / timeout mid-stream
             raise client.ModelError(f"connection to the model was lost: {e}") from None
+        except client.ModelError as e:
+            e.partial = strip_think(text)  # what streamed before the failure
+            raise
         return text, acc
 
     def _record_calls(self, text: str, calls: list[ToolCall]) -> None:
@@ -191,6 +230,7 @@ class Agent:
     def execute(self, call: ToolCall) -> str:
         if call.error:
             return f"Error: {call.error}. Reply with one valid tool call."
+        call.args = client.unescape(call.args)
         if call.name not in TOOL_NAMES:
             return f"Error: unknown tool {call.name!r}. Available: {', '.join(sorted(TOOL_NAMES))}"
         decision = self.perms.decide(call.name, call.args)
@@ -267,7 +307,8 @@ class Agent:
     def _last_user_index(self) -> int:
         for i in range(len(self.messages) - 1, 0, -1):
             m = self.messages[i]
-            if m["role"] == "user" and not (m.get("content") or "").startswith(("<tool_result", SUMMARY_PREFIX)):
+            skip = ("<tool_result", SUMMARY_PREFIX, NUDGE, PARSE_NUDGE)
+            if m["role"] == "user" and not (m.get("content") or "").startswith(skip):
                 return i
         return len(self.messages)
 
@@ -285,8 +326,11 @@ class Agent:
                         if m.get("name") == self.cfg.model or m.get("model") == self.cfg.model), None)
         except (OSError, ValueError):
             return
-        if ctx and ctx < self.context_tokens:
-            self.context_tokens = int(ctx)
+        if not ctx:
+            return
+        smaller = ctx < self.context_tokens
+        self.context_tokens = int(ctx)  # the server's real window wins over the configured guess
+        if smaller:
             self.ui.notice(f"Ollama runs {self.cfg.model} with a {ctx}-token window; kodchi will stay "
                            "inside it. For better results restart Ollama with OLLAMA_CONTEXT_LENGTH=16384.")
 

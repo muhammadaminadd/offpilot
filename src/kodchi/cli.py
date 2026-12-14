@@ -73,19 +73,22 @@ class RichUI:
         self.oneshot = oneshot
         self.live: Live | None = None
         self.buffer = ""
-        self.reasoning = 0
+        self.reasoning = ""
         self.pending = ""  # oneshot: text shown only if more work follows
 
     # -- streaming --
     def _render(self):
         if not self.buffer.strip():
-            label = f"thinking… ({self.reasoning} chars)" if self.reasoning else "thinking…"
-            return Spinner("dots", Text(label, style="dim"))
+            spinner = Spinner("dots", Text("thinking…", style="dim"))
+            if not self.reasoning.strip():
+                return spinner
+            tail = "\n".join(self.reasoning.rstrip().splitlines()[-6:])
+            return Group(spinner, Text(tail, style="dim italic"))
         tail = "\n".join(self.buffer.rstrip().splitlines()[-12:])
         return Group(Spinner("dots", Text("writing…", style="dim")), Text(tail, style="dim"))
 
     def begin_stream(self):
-        self.buffer, self.reasoning = "", 0
+        self.buffer, self.reasoning = "", ""
         if self.console.is_terminal:
             self.live = Live(get_renderable=self._render, console=self.console, transient=True,
                              refresh_per_second=10)
@@ -95,7 +98,7 @@ class RichUI:
         self.buffer += chunk
 
     def on_reasoning(self, chunk):
-        self.reasoning += len(chunk)
+        self.reasoning += chunk
 
     def stop(self):
         if self.live:
@@ -127,7 +130,10 @@ class RichUI:
         if self.auto_yes:
             return "y"
         if not self.interactive:
-            return "n:not running interactively; rerun with --yes or --mode auto-edit to allow this"
+            what = "file changes" if change is not None else "shell commands"
+            return (f"n:{what} are not allowed in this non-interactive run (the user can allow them with "
+                    "kodchi --yes or allow_commands). Do not retry or change the command; finish the "
+                    "task without it and say what the user should run.")
         what = "Apply this change" if change is not None else "Run this command"
         always = "all edits this session" if change is not None else "this exact command this session"
         try:
@@ -360,6 +366,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--mode", choices=MODES, help="permission mode (default: ask)")
     p.add_argument("-y", "--yes", action="store_true", help="approve every write and command (careful)")
     p.add_argument("--tools", choices=["auto", "native", "text"], help="tool-call protocol (default: auto)")
+    p.add_argument("--think", choices=["none", "low", "medium", "high"],
+                   help="reasoning effort for thinking models (none = off; faster)")
     p.add_argument("--context", type=int, help="context window in tokens the model runs with")
     p.add_argument("-C", "--cwd", type=Path, help="project folder (default: current directory)")
     p.add_argument("--list-models", action="store_true", help="list models of the local server and exit")
@@ -371,7 +379,8 @@ def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
     cfg = config.load()
     for key, val in (("model", args.model), ("base_url", args.base_url), ("mode", args.mode),
-                     ("tool_mode", args.tools), ("context_tokens", args.context)):
+                     ("tool_mode", args.tools), ("context_tokens", args.context),
+                     ("reasoning", args.think)):
         if val:
             setattr(cfg, key, val)
     root = (args.cwd or Path.cwd()).resolve()
