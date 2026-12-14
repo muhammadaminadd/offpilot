@@ -97,6 +97,7 @@ git diff | offpilot -p -              # prompt from stdin
 offpilot --list-models
 offpilot --mode plan                  # read-only: the model can look but not touch
 offpilot --think none                 # thinking models (qwen3.5, gpt-oss…): skip reasoning, 2× faster
+offpilot --no-clear                   # keep the shell output on screen (offpilot clears it on start)
 ```
 
 | Slash command | |
@@ -152,11 +153,12 @@ shell_timeout = 120          # seconds
 max_tool_output = 8000       # characters of one tool result the model sees
 mode = "ask"                 # ask | auto-edit | plan | yolo
 reasoning = ""               # thinking models: none | low | medium | high (sent as reasoning_effort)
+no_clear = false             # true = don't clear the screen on interactive start
 allow_commands = ["pytest*", "npm test*", "git status"]  # never asked; "*" = prefix, never matches ; | && > $()
 ```
 
 Environment variables override the file: `OFFPILOT_BASE_URL`, `OFFPILOT_MODEL`, `OFFPILOT_API_KEY`,
-`OFFPILOT_TOOL_MODE`, `OFFPILOT_CONTEXT`, `OFFPILOT_MODE`, `OFFPILOT_REASONING`. Command-line flags override both
+`OFFPILOT_TOOL_MODE`, `OFFPILOT_CONTEXT`, `OFFPILOT_MODE`, `OFFPILOT_REASONING`, `OFFPILOT_NO_CLEAR=1`. Command-line flags override both
 (`offpilot --help`).
 
 ### Servers

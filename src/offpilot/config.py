@@ -32,6 +32,7 @@ class Config:
     allow_commands: list[str] = field(default_factory=list)  # exact commands never asked
     request_timeout: int = 600  # seconds for one model reply
     reasoning: str = ""  # thinking models: none | low | medium | high; empty = server default
+    no_clear: bool = False  # interactive start: keep the screen instead of clearing it
 
     def endpoint_is_local(self) -> bool:
         from urllib.parse import urlparse
@@ -48,6 +49,7 @@ ENV = {
     "context_tokens": "OFFPILOT_CONTEXT",
     "mode": "OFFPILOT_MODE",
     "reasoning": "OFFPILOT_REASONING",
+    "no_clear": "OFFPILOT_NO_CLEAR",
 }
 
 
@@ -69,7 +71,9 @@ def _apply(cfg: Config, data: dict, source: str) -> None:
             raise SystemExit(f"offpilot: unknown config key {key!r} in {source}")
         current = getattr(cfg, key)
         try:
-            if isinstance(current, (bool, list)):
+            if isinstance(current, bool):
+                value = value if isinstance(value, bool) else str(value).lower() in ("1", "true", "yes", "on")
+            elif isinstance(current, list):
                 pass
             elif isinstance(current, int):
                 value = int(value)

@@ -152,3 +152,21 @@ def test_output_survives_terminal_narrowing():
         for ln in lines:
             rows = chop_cells(ln, narrow) if cell_len(ln) > narrow else [ln]
             assert all(r.strip() for r in rows[1:]), (narrow, ln)
+
+
+def test_start_screen_clears_only_when_asked():
+    from offpilot.cli import start_screen
+    for clear in (True, False):
+        console = Console(file=io.StringIO(), width=80, force_terminal=True)
+        start_screen(console, _agent(), clear)
+        out = console.file.getvalue()
+        assert ("\x1b[2J" in out) == clear and "\x1b[3J" not in out  # scrollback is never wiped here
+        assert "offpilot" in out
+
+
+def test_no_clear_env(monkeypatch):
+    from offpilot import config
+    monkeypatch.setenv("OFFPILOT_NO_CLEAR", "1")
+    assert config.load().no_clear is True
+    monkeypatch.setenv("OFFPILOT_NO_CLEAR", "0")
+    assert config.load().no_clear is False

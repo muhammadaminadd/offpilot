@@ -11,6 +11,8 @@ All notable changes to this project are documented here. The format follows
   project instructions file `OFFPILOT.md`.
 
 ### Added
+- The interactive TUI clears the screen on start so the header is at the top (scrollback is kept);
+  `--no-clear`, `no_clear = true` or `OFFPILOT_NO_CLEAR=1` turns it off.
 - `reasoning` config / `--think none|low|medium|high` (sent as `reasoning_effort`); reasoning of thinking
   models is shown dimmed in the TUI and never sent back to the model.
 

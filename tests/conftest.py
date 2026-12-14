@@ -95,5 +95,5 @@ def isolated_config(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home))
     monkeypatch.setenv("APPDATA", str(home))
     for var in ("OFFPILOT_BASE_URL", "OFFPILOT_MODEL", "OFFPILOT_API_KEY", "OFFPILOT_TOOL_MODE", "OFFPILOT_CONTEXT",
-                "OFFPILOT_MODE"):
+                "OFFPILOT_MODE", "OFFPILOT_NO_CLEAR"):
         monkeypatch.delenv(var, raising=False)

@@ -41,6 +41,7 @@ HELP = """\
 | `/exit` | quit (also Ctrl+D) |
 
 Enter sends · Esc then Enter inserts a newline · Ctrl+C interrupts the model.
+offpilot clears the screen on start; `--no-clear` (or `OFFPILOT_NO_CLEAR=1`) keeps it.
 """
 
 NO_SERVER = """\
@@ -348,6 +349,13 @@ def header(console: Console, agent: Agent) -> None:
         f"mode {agent.perms.mode}", f"tools {cfg.tool_mode}", "/help"]), style="dim", highlight=False)
 
 
+def start_screen(console: Console, agent: Agent, clear: bool) -> None:
+    """Interactive start: header at the top of a cleared screen (scrollback kept, unlike /clear)."""
+    if clear and console.is_terminal:
+        console.clear()
+    header(console, agent)
+
+
 def clear_screen(console: Console) -> None:
     console.clear()
     if console.is_terminal:
@@ -497,6 +505,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--think", choices=["none", "low", "medium", "high"],
                    help="reasoning effort for thinking models (none = off; faster)")
     p.add_argument("--context", type=int, help="context window in tokens the model runs with")
+    p.add_argument("--no-clear", action="store_true", help="don't clear the screen on interactive start")
     p.add_argument("-C", "--cwd", type=Path, help="project folder (default: current directory)")
     p.add_argument("--list-models", action="store_true", help="list models of the local server and exit")
     p.add_argument("--version", action="version", version=f"offpilot {__version__}")
@@ -548,6 +557,6 @@ def main(argv: list[str] | None = None) -> None:
         out.print(Markdown(answer) if out.is_terminal else answer, markup=False)
         return
 
-    header(console, agent)
+    start_screen(console, agent, clear=interactive and not (args.no_clear or cfg.no_clear))
     repl(agent, ui, console, models)
     console.print("[dim]bye[/]")
