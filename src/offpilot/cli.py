@@ -324,14 +324,14 @@ USER_STYLE = "#eeeeee on #3a3a3a"
 
 def short_path(path: Path, width: int) -> str:
     """`~` for home, then drop leading folders (…/a/b) until it fits in width."""
-    s, home = str(path), str(Path.home())
-    if s == home or s.startswith(home + "/"):
+    s, home, sep = str(path), str(Path.home()), os.sep
+    if s == home or s.startswith(home + sep):
         s = "~" + s[len(home):]
     if len(s) <= width:
         return s
-    parts = s.split("/")
+    parts = s.split(sep)
     for i in range(1, len(parts)):
-        tail = "…/" + "/".join(parts[i:])
+        tail = "…" + sep + sep.join(parts[i:])
         if len(tail) <= width:
             return tail
     return "…" + s[-(width - 1):]
