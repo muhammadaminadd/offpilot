@@ -269,7 +269,8 @@ def _default_model(models: list[str]) -> str:
 def pick_model(models: list[str], console: Console) -> str:
     default = _default_model(models)
     for i, m in enumerate(models, 1):
-        console.print(f"  [cyan]{i:>2}[/] {m}{'  [dim](default)[/]' if m == default else ''}")
+        # Text, not markup: model names are server data, and auto-highlight would colour the "5" in "3.5".
+        console.print(Text.assemble((f"  {i:>2} ", "cyan"), m, ("  (default)", "dim") if m == default else ""))
     while True:
         try:
             raw = console.input("Pick a model number (Enter = default): ").strip()
