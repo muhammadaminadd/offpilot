@@ -19,12 +19,12 @@ To reproduce a model's odd output, script it with `fake_model.script({"text": ".
 
 | file | role |
 |---|---|
-| `src/kodchi/cli.py` | arguments, REPL, slash commands, rendering |
-| `src/kodchi/agent.py` | the loop, permissions check, context compaction |
-| `src/kodchi/client.py` | OpenAI-compatible streaming client and server discovery |
-| `src/kodchi/toolcall.py` | native and text tool-call parsing |
-| `src/kodchi/tools.py` | the tools, path confinement, undo journal |
-| `src/kodchi/permissions.py` | permission modes and allow rules |
+| `src/offpilot/cli.py` | arguments, REPL, slash commands, rendering |
+| `src/offpilot/agent.py` | the loop, permissions check, context compaction |
+| `src/offpilot/client.py` | OpenAI-compatible streaming client and server discovery |
+| `src/offpilot/toolcall.py` | native and text tool-call parsing |
+| `src/offpilot/tools.py` | the tools, path confinement, undo journal |
+| `src/offpilot/permissions.py` | permission modes and allow rules |
 
 ## Guidelines
 

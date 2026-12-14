@@ -2,10 +2,10 @@ import json
 
 import pytest
 
-from kodchi import cli, config
-from kodchi.agent import Agent, NullUI
-from kodchi.permissions import Permissions
-from kodchi.tools import Workspace
+from offpilot import cli, config
+from offpilot.agent import Agent, NullUI
+from offpilot.permissions import Permissions
+from offpilot.tools import Workspace
 
 
 class RecordingUI(NullUI):
@@ -155,7 +155,7 @@ def test_project_instructions_in_system_prompt(fake_model, tmp_path):
 def test_config_file_and_env(tmp_path, monkeypatch):
     f = tmp_path / "c.toml"
     f.write_text('model = "a"\ncontext_tokens = 4096\nallow_commands = ["pytest*"]\n')
-    monkeypatch.setenv("KODCHI_MODEL", "b")
+    monkeypatch.setenv("OFFPILOT_MODEL", "b")
     cfg = config.load(f)
     assert (cfg.model, cfg.context_tokens, cfg.allow_commands) == ("b", 4096, ["pytest*"])
     f.write_text("bogus = 1\n")
@@ -225,7 +225,7 @@ def test_reasoning_only_reply_is_nudged_then_continues(fake_model, tmp_path):
     agent, ui = make_agent(fake_model, tmp_path, mode="auto-edit")
     assert agent.run("fix calc.py") == "Fixed."
     assert "a + b" in (tmp_path / "calc.py").read_text()
-    assert fake_model.requests[2]["messages"][-1]["content"].startswith("(kodchi: your last reply was empty")
+    assert fake_model.requests[2]["messages"][-1]["content"].startswith("(offpilot: your last reply was empty")
 
 
 def test_two_empty_replies_stop_with_a_clear_message(fake_model, tmp_path):
@@ -253,8 +253,8 @@ def test_tool_call_tag_never_reaches_the_server_raw(fake_model, tmp_path):
 
 
 def test_text_protocol_tag_is_parsed():
-    from kodchi.toolcall import parse_text
-    from kodchi.tools import TOOL_NAMES
+    from offpilot.toolcall import parse_text
+    from offpilot.tools import TOOL_NAMES
     calls, rest = parse_text('<tool>\n{"name": "grep", "arguments": {"pattern": "x"}}\n</tool>', TOOL_NAMES)
     assert calls[0].name == "grep" and rest == ""
 
@@ -279,7 +279,7 @@ def test_server_parse_error_is_retried_once(fake_model, tmp_path):
     ("testlar o'tadimi?", None), ("", None),
 ])
 def test_small_talk_detection(text, lang):
-    from kodchi.agent import small_talk_language
+    from offpilot.agent import small_talk_language
     assert small_talk_language(text) == lang
 
 

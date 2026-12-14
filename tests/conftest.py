@@ -94,6 +94,6 @@ def isolated_config(tmp_path_factory, monkeypatch):
     home = tmp_path_factory.mktemp("cfg")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home))
     monkeypatch.setenv("APPDATA", str(home))
-    for var in ("KODCHI_BASE_URL", "KODCHI_MODEL", "KODCHI_API_KEY", "KODCHI_TOOL_MODE", "KODCHI_CONTEXT",
-                "KODCHI_MODE"):
+    for var in ("OFFPILOT_BASE_URL", "OFFPILOT_MODEL", "OFFPILOT_API_KEY", "OFFPILOT_TOOL_MODE", "OFFPILOT_CONTEXT",
+                "OFFPILOT_MODE"):
         monkeypatch.delenv(var, raising=False)

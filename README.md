@@ -1,21 +1,22 @@
-# kodchi
+# offpilot
 
-**A Claude Code–style coding agent for your terminal, powered by models running on your own machine.**
+**An open, offline alternative to Copilot and Claude Code: a terminal coding agent for the models
+running on your own machine.**
 
-kodchi connects to Ollama, LM Studio, llama.cpp, vLLM or any other OpenAI-compatible server.
+offpilot connects to Ollama, LM Studio, llama.cpp, vLLM or any other OpenAI-compatible server.
 The model can read your project, search it, edit files and run commands, and you approve
 every change. It is built for **small local models** (7B–32B) and small context windows:
 tool calls work even when the model cannot do native function calling, and long sessions are
 compacted automatically.
 
-[![CI](https://github.com/muhammadaminadd/kodchi/actions/workflows/ci.yml/badge.svg)](https://github.com/muhammadaminadd/kodchi/actions/workflows/ci.yml)
+[![CI](https://github.com/muhammadaminadd/offpilot/actions/workflows/ci.yml/badge.svg)](https://github.com/muhammadaminadd/offpilot/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ```text
-$ kodchi
+$ offpilot
 ╭────────────────────────────────────────────────────────────────╮
-│ kodchi 0.1.0 · qwen2.5-coder:7b @ http://localhost:11434/v1    │
+│ offpilot 0.1.0 · qwen2.5-coder:7b @ http://localhost:11434/v1    │
 │ ~/code/calc  ·  AGENTS.md loaded  ·  mode ask  ·  /help        │
 ╰────────────────────────────────────────────────────────────────╯
 › the add() function returns wrong results, fix it and run the tests
@@ -42,9 +43,9 @@ Fixed add() in calc.py: it subtracted instead of adding. All 4 tests pass.
  qwen2.5-coder:7b · mode: ask (Shift+Tab) · context 9% · /help
 ```
 
-## Why kodchi
+## Why offpilot
 
-| | kodchi | typical agent CLIs |
+| | offpilot | typical agent CLIs |
 |---|---|---|
 | Model never learned function calling | Works: tool calls are parsed from text (`<tool_call>`, Qwen3-Coder `<function=…>`, fenced or bare JSON) | Tool call is printed as text, the agent stalls |
 | Server rejects the `tools` parameter | Switches to the text protocol automatically | Error |
@@ -60,20 +61,20 @@ See [docs/DESIGN.md](docs/DESIGN.md) for how it compares with Aider, OpenCode an
 macOS / Linux:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/muhammadaminadd/kodchi/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/muhammadaminadd/offpilot/main/install.sh | sh
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/muhammadaminadd/kodchi/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/muhammadaminadd/offpilot/main/install.ps1 | iex
 ```
 
 Or with a Python tool installer you already have:
 
 ```bash
-uv tool install git+https://github.com/muhammadaminadd/kodchi
-pipx install git+https://github.com/muhammadaminadd/kodchi
+uv tool install git+https://github.com/muhammadaminadd/offpilot
+pipx install git+https://github.com/muhammadaminadd/offpilot
 ```
 
 You also need a model server. The easiest is [Ollama](https://ollama.com/download):
@@ -83,19 +84,19 @@ ollama pull qwen2.5-coder:7b        # ~4.7 GB; qwen2.5-coder:14b or :32b if you 
 OLLAMA_CONTEXT_LENGTH=16384 ollama serve
 ```
 
-Ollama's default context window is small and it silently cuts longer prompts; kodchi detects the
+Ollama's default context window is small and it silently cuts longer prompts; offpilot detects the
 real window and stays inside it, but 16k or more gives much better results.
 
 ## Use
 
 ```bash
 cd your-project
-kodchi                              # interactive session; picks a running server and asks for a model
-kodchi -p "explain src/main.py"     # one task, answer on stdout (good for scripts)
-git diff | kodchi -p -              # prompt from stdin
-kodchi --list-models
-kodchi --mode plan                  # read-only: the model can look but not touch
-kodchi --think none                 # thinking models (qwen3.5, gpt-oss…): skip reasoning, 2× faster
+offpilot                              # interactive session; picks a running server and asks for a model
+offpilot -p "explain src/main.py"     # one task, answer on stdout (good for scripts)
+git diff | offpilot -p -              # prompt from stdin
+offpilot --list-models
+offpilot --mode plan                  # read-only: the model can look but not touch
+offpilot --think none                 # thinking models (qwen3.5, gpt-oss…): skip reasoning, 2× faster
 ```
 
 | Slash command | |
@@ -114,7 +115,7 @@ kodchi --think none                 # thinking models (qwen3.5, gpt-oss…): ski
 
 ### Project instructions
 
-kodchi reads the first of `AGENTS.md`, `KODCHI.md`, `CLAUDE.md` or `.github/copilot-instructions.md`
+offpilot reads the first of `AGENTS.md`, `OFFPILOT.md`, `CLAUDE.md` or `.github/copilot-instructions.md`
 at the project root and adds it to the system prompt. Put build/test commands and conventions there.
 
 ### Tools the model gets
@@ -133,11 +134,11 @@ at the project root and adds it to the system prompt. Put build/test commands an
 - Shell commands run in the project root with a timeout and truncated output. They are **not**
   sandboxed: a command you approve can do anything you can. Read it before you say yes.
 - In `-p` mode without a terminal, writes and commands are refused unless you pass `--yes` or a mode.
-- kodchi talks only to the configured model endpoint and warns when that endpoint is not local.
+- offpilot talks only to the configured model endpoint and warns when that endpoint is not local.
 
 ## Configuration
 
-`~/.config/kodchi/config.toml` (Windows: `%APPDATA%\kodchi\config.toml`), all keys optional:
+`~/.config/offpilot/config.toml` (Windows: `%APPDATA%\offpilot\config.toml`), all keys optional:
 
 ```toml
 base_url = "http://localhost:11434/v1"   # empty = auto-detect Ollama / LM Studio / llama.cpp / vLLM
@@ -154,9 +155,9 @@ reasoning = ""               # thinking models: none | low | medium | high (sent
 allow_commands = ["pytest*", "npm test*", "git status"]  # never asked; "*" = prefix, never matches ; | && > $()
 ```
 
-Environment variables override the file: `KODCHI_BASE_URL`, `KODCHI_MODEL`, `KODCHI_API_KEY`,
-`KODCHI_TOOL_MODE`, `KODCHI_CONTEXT`, `KODCHI_MODE`, `KODCHI_REASONING`. Command-line flags override both
-(`kodchi --help`).
+Environment variables override the file: `OFFPILOT_BASE_URL`, `OFFPILOT_MODEL`, `OFFPILOT_API_KEY`,
+`OFFPILOT_TOOL_MODE`, `OFFPILOT_CONTEXT`, `OFFPILOT_MODE`, `OFFPILOT_REASONING`. Command-line flags override both
+(`offpilot --help`).
 
 ### Servers
 
@@ -173,40 +174,40 @@ Coding models with tool-call training do best: `qwen2.5-coder` (7B/14B/32B), `qw
 `qwen3`, `qwen3.5`, `devstral`, `gpt-oss`. Tested end to end: `qwen3.5:9b` on Ollama 0.40 (M4 Pro)
 fixes a bug, writes pytest tests and runs them in 9–20 s, with native and text tool protocols.
 
-Thinking models stream their reasoning separately; kodchi shows it dimmed while it waits and never
-sends it back to the model. A reply that is only reasoning gets one nudge before kodchi gives up.
+Thinking models stream their reasoning separately; offpilot shows it dimmed while it waits and never
+sends it back to the model. A reply that is only reasoning gets one nudge before offpilot gives up.
 
 Known issue: Ollama aborts a reply (HTTP 500 "EOF") when a Qwen model writes its own tool-call tag
-in plain text, e.g. while explaining a parser. kodchi escapes the tag in everything it sends, retries
+in plain text, e.g. while explaining a parser. offpilot escapes the tag in everything it sends, retries
 once, then shows the partial answer with a note. Tiny models (≤3B) can answer questions about code but often
 loop when editing; try `--mode plan` with them.
 
 ## Development
 
 ```bash
-git clone https://github.com/muhammadaminadd/kodchi && cd kodchi
+git clone https://github.com/muhammadaminadd/offpilot && cd offpilot
 uv sync
 uv run pytest        # uses a fake OpenAI-compatible server, no model needed
 uv run ruff check .
-uv run kodchi
+uv run offpilot
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## O'zbekcha
 
-**kodchi** — terminalda ishlaydigan, Claude Code'ga o'xshash dasturlash agenti, lekin modeli sizning
-kompyuteringizda ishlaydi (Ollama, LM Studio, llama.cpp, vLLM). Kodingiz hech qayerga yuborilmaydi.
+**offpilot** — Copilot va Claude Code'ning ochiq, oflayn muqobili: terminalda ishlaydigan dasturlash
+agenti, modeli esa sizning kompyuteringizda ishlaydi (Ollama, LM Studio, llama.cpp, vLLM). Kodingiz hech qayerga yuborilmaydi.
 
 O'rnatish (macOS / Linux):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/muhammadaminadd/kodchi/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/muhammadaminadd/offpilot/main/install.sh | sh
 ollama pull qwen2.5-coder:7b
-cd loyihangiz && kodchi
+cd loyihangiz && offpilot
 ```
 
-Windows uchun PowerShell'da: `irm https://raw.githubusercontent.com/muhammadaminadd/kodchi/main/install.ps1 | iex`
+Windows uchun PowerShell'da: `irm https://raw.githubusercontent.com/muhammadaminadd/offpilot/main/install.ps1 | iex`
 
 Model fayllarni o'qiydi, qidiradi, o'zgartiradi va buyruqlarni ishga tushiradi. Har bir o'zgarish
 oldin diff ko'rinishida ko'rsatiladi va sizdan ruxsat so'raladi (`y` / `n` / `a` = doim).

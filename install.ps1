@@ -1,8 +1,8 @@
-# kodchi installer for Windows (PowerShell).
-#   irm https://raw.githubusercontent.com/muhammadaminadd/kodchi/main/install.ps1 | iex
+# offpilot installer for Windows (PowerShell).
+#   irm https://raw.githubusercontent.com/muhammadaminadd/offpilot/main/install.ps1 | iex
 $ErrorActionPreference = "Stop"
 
-$Source = if ($env:KODCHI_SOURCE) { $env:KODCHI_SOURCE } else { "git+https://github.com/muhammadaminadd/kodchi" }
+$Source = if ($env:OFFPILOT_SOURCE) { $env:OFFPILOT_SOURCE } else { "git+https://github.com/muhammadaminadd/offpilot" }
 
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     Write-Host "==> Installing uv (Python package manager from astral.sh)" -ForegroundColor Cyan
@@ -10,11 +10,11 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
 }
 
-Write-Host "==> Installing kodchi" -ForegroundColor Cyan
+Write-Host "==> Installing offpilot" -ForegroundColor Cyan
 uv tool install --force --python 3.12 $Source
 uv tool update-shell | Out-Null
 
-Write-Host "==> Done. Open a new terminal and run:  kodchi" -ForegroundColor Green
+Write-Host "==> Done. Open a new terminal and run:  offpilot" -ForegroundColor Green
 if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
     Write-Host ""
     Write-Host "You also need a local model server. The easiest is Ollama:"

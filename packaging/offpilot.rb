@@ -1,14 +1,14 @@
-# Homebrew formula for kodchi. NOT published yet.
+# Homebrew formula for offpilot. NOT published yet.
 # To publish: tag v0.1.0 on GitHub, replace the sha256 below with
-#   curl -sL https://github.com/muhammadaminadd/kodchi/archive/refs/tags/v0.1.0.tar.gz | shasum -a 256
-# then put this file in a tap repo (muhammadaminadd/homebrew-tap, Formula/kodchi.rb):
-#   brew install muhammadaminadd/tap/kodchi
-class Kodchi < Formula
+#   curl -sL https://github.com/muhammadaminadd/offpilot/archive/refs/tags/v0.1.0.tar.gz | shasum -a 256
+# then put this file in a tap repo (muhammadaminadd/homebrew-tap, Formula/offpilot.rb):
+#   brew install muhammadaminadd/tap/offpilot
+class Offpilot < Formula
   include Language::Python::Virtualenv
 
   desc "Terminal coding agent for local LLMs (Ollama, LM Studio, llama.cpp, vLLM)"
-  homepage "https://github.com/muhammadaminadd/kodchi"
-  url "https://github.com/muhammadaminadd/kodchi/archive/refs/tags/v0.1.0.tar.gz"
+  homepage "https://github.com/muhammadaminadd/offpilot"
+  url "https://github.com/muhammadaminadd/offpilot/archive/refs/tags/v0.1.0.tar.gz"
   sha256 "REPLACE_WITH_TARBALL_SHA256"
   license "MIT"
 
@@ -49,7 +49,7 @@ class Kodchi < Formula
   end
 
   test do
-    assert_match version.to_s, shell_output("#{bin}/kodchi --version")
-    assert_match "cannot list models", shell_output("#{bin}/kodchi --base-url http://127.0.0.1:9 -p hi 2>&1", 1)
+    assert_match version.to_s, shell_output("#{bin}/offpilot --version")
+    assert_match "cannot list models", shell_output("#{bin}/offpilot --base-url http://127.0.0.1:9 -p hi 2>&1", 1)
   end
 end

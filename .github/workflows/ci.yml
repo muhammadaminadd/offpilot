@@ -34,5 +34,5 @@ jobs:
         run: |
           uv build
           uv tool install dist/*.whl
-          kodchi --version
-          kodchi --base-url http://127.0.0.1:9 --list-models && exit 1 || echo "clear error when no server: ok"
+          offpilot --version
+          offpilot --base-url http://127.0.0.1:9 --list-models && exit 1 || echo "clear error when no server: ok"

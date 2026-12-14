@@ -1,6 +1,6 @@
 import pytest
 
-from kodchi.permissions import Permissions
+from offpilot.permissions import Permissions
 
 EDIT = ("edit_file", {"path": "a"})
 RUN = ("run", {"command": "pytest -q"})

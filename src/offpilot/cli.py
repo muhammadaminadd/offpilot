@@ -30,7 +30,7 @@ HELP = """\
 | `/help` | this help |
 | `/model [name]` | list local models or switch model (saved as default) |
 | `/mode [ask\\|auto-edit\\|plan\\|yolo]` | permission mode (Shift+Tab cycles) |
-| `/undo` | revert the last file change kodchi made |
+| `/undo` | revert the last file change offpilot made |
 | `/diff` | `git diff` of the working tree |
 | `/compact` | summarise the conversation to free context |
 | `/clear` | start a fresh conversation and clear the screen |
@@ -44,17 +44,17 @@ Enter sends · Esc then Enter inserts a newline · Ctrl+C interrupts the model.
 NO_SERVER = """\
 [bold red]No local model server found.[/]
 
-kodchi looked for Ollama (:11434), LM Studio (:1234), llama.cpp (:8080) and vLLM (:8000).
+offpilot looked for Ollama (:11434), LM Studio (:1234), llama.cpp (:8080) and vLLM (:8000).
 
 [bold]Quick start with Ollama[/]
   1. Install it: https://ollama.com/download   (macOS: [cyan]brew install ollama[/])
   2. Start it:   [cyan]ollama serve[/]   (the desktop app starts it for you)
   3. Get a coding model, e.g. [cyan]ollama pull qwen2.5-coder:7b[/]  (~4.7 GB)
-  4. Run [cyan]kodchi[/] again.
+  4. Run [cyan]offpilot[/] again.
 
 [bold]Other servers[/]
   LM Studio: Developer tab → Start server.  llama.cpp: [cyan]llama-server -m model.gguf --jinja[/]
-  Any OpenAI-compatible URL: [cyan]kodchi --base-url http://host:port/v1[/] or set KODCHI_BASE_URL.
+  Any OpenAI-compatible URL: [cyan]offpilot --base-url http://host:port/v1[/] or set OFFPILOT_BASE_URL.
 """
 
 INIT_PROMPT = (
@@ -156,7 +156,7 @@ class RichUI:
         if not self.interactive:
             what = "file changes" if change is not None else "shell commands"
             return (f"n:{what} are not allowed in this non-interactive run (the user can allow them with "
-                    "kodchi --yes or allow_commands). Do not retry or change the command; finish the "
+                    "offpilot --yes or allow_commands). Do not retry or change the command; finish the "
                     "task without it and say what the user should run.")
         what = "Apply this change" if change is not None else "Run this command"
         always = "all edits" if change is not None else "this command"
@@ -223,7 +223,7 @@ def connect(cfg: config.Config, console: Console, interactive: bool) -> list[str
         try:
             models = client.list_models(cfg.base_url, cfg.api_key)
         except client.ModelError as e:
-            console.print(f"[red]{e}[/]\nIs the server running? Check base_url / KODCHI_BASE_URL.")
+            console.print(f"[red]{e}[/]\nIs the server running? Check base_url / OFFPILOT_BASE_URL.")
             raise SystemExit(1) from None
     else:
         found = client.discover()
@@ -280,7 +280,7 @@ def header(console: Console, agent: Agent) -> None:
     cfg, root = agent.cfg, agent.ws.root
     instr = load_instructions(root).split(":", 1)[0].replace("Project instructions from ", "")
     console.print(Panel.fit(
-        f"[bold]kodchi[/] {__version__} · [cyan]{cfg.model}[/] @ {cfg.base_url}\n"
+        f"[bold]offpilot[/] {__version__} · [cyan]{cfg.model}[/] @ {cfg.base_url}\n"
         f"[dim]{root}{'  ·  ' + instr + ' loaded' if instr else ''}  ·  mode {agent.perms.mode}  ·  "
         f"tools {cfg.tool_mode}  ·  /help[/]", border_style="cyan"))
 
@@ -425,7 +425,7 @@ def slash(line: str, agent: Agent, console: Console, models: list[str]) -> str |
 # ---------------------------------------------------------------- main
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="kodchi", description="A terminal coding agent for local LLMs.")
+    p = argparse.ArgumentParser(prog="offpilot", description="A terminal coding agent for local LLMs.")
     p.add_argument("-p", "--prompt", help="run one task non-interactively and print the answer ('-' = stdin)")
     p.add_argument("-m", "--model", help="model name (see --list-models)")
     p.add_argument("--base-url", help="OpenAI-compatible endpoint, e.g. http://localhost:11434/v1")
@@ -437,7 +437,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--context", type=int, help="context window in tokens the model runs with")
     p.add_argument("-C", "--cwd", type=Path, help="project folder (default: current directory)")
     p.add_argument("--list-models", action="store_true", help="list models of the local server and exit")
-    p.add_argument("--version", action="version", version=f"kodchi {__version__}")
+    p.add_argument("--version", action="version", version=f"offpilot {__version__}")
     return p
 
 
@@ -451,7 +451,7 @@ def main(argv: list[str] | None = None) -> None:
             setattr(cfg, key, val)
     root = (args.cwd or Path.cwd()).resolve()
     if not root.is_dir():
-        raise SystemExit(f"kodchi: {root} is not a directory")
+        raise SystemExit(f"offpilot: {root} is not a directory")
 
     prompt = args.prompt
     if prompt == "-" or (prompt is None and not sys.stdin.isatty() and not args.list_models):

@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Renamed from kodchi to offpilot: command `offpilot`, env vars `OFFPILOT_*`, config dir `offpilot`,
+  project instructions file `OFFPILOT.md`.
+
 ### Added
 - `reasoning` config / `--think none|low|medium|high` (sent as `reasoning_effort`); reasoning of thinking
   models is shown dimmed in the TUI and never sent back to the model.
@@ -26,7 +30,7 @@ All notable changes to this project are documented here. The format follows
 - Greetings and small talk ("salom", "nima gap", "hi", …) get a text-only turn: no tools are offered,
   the reply is in the user's language, and thinking models skip reasoning for it.
 - prompt_toolkit's "terminal doesn't support cursor position requests (CPR)" warning in embedded terminals.
-- A turn that ended with reasoning only (no text, no tool call) silently ended the task; kodchi now
+- A turn that ended with reasoning only (no text, no tool call) silently ended the task; offpilot now
   nudges the model once and then explains.
 - Ollama + Qwen 3.5 returned HTTP 500 "EOF" whenever `<tool_call` appeared in a message (file contents,
   the text-protocol prompt); it is now escaped, the text protocol uses `<tool>`, and a reply the server
@@ -41,7 +45,7 @@ All notable changes to this project are documented here. The format follows
 - Interactive terminal session with streaming output, markdown rendering, slash commands
   (`/help`, `/model`, `/mode`, `/undo`, `/diff`, `/compact`, `/clear`, `/tokens`, `/init`, `/exit`)
   and a status bar.
-- One-shot mode: `kodchi -p "task"`, or the prompt from stdin.
+- One-shot mode: `offpilot -p "task"`, or the prompt from stdin.
 - Auto-detection of Ollama, LM Studio, llama.cpp and vLLM on their default ports; model picker.
 - Tools: `read_file`, `write_file`, `edit_file`, `list_files`, `grep`, `run`, read-only `git`.
 - Native OpenAI tool calling with automatic fallback to a text protocol; tool calls printed as text
@@ -50,8 +54,8 @@ All notable changes to this project are documented here. The format follows
   `allow_commands` rules.
 - Context management: tool output truncation, shrinking of old tool results, model-written summaries,
   detection of Ollama's real context window.
-- Project instructions from `AGENTS.md` / `KODCHI.md` / `CLAUDE.md`.
+- Project instructions from `AGENTS.md` / `OFFPILOT.md` / `CLAUDE.md`.
 - Installers for macOS/Linux (`install.sh`) and Windows (`install.ps1`), Homebrew formula draft.
 
-[Unreleased]: https://github.com/muhammadaminadd/kodchi/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/muhammadaminadd/kodchi/releases/tag/v0.1.0
+[Unreleased]: https://github.com/muhammadaminadd/offpilot/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/muhammadaminadd/offpilot/releases/tag/v0.1.0

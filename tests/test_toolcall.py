@@ -1,5 +1,5 @@
-from kodchi.toolcall import from_native, merge_deltas, parse_text, strip_think
-from kodchi.tools import TOOL_NAMES
+from offpilot.toolcall import from_native, merge_deltas, parse_text, strip_think
+from offpilot.tools import TOOL_NAMES
 
 N = TOOL_NAMES
 

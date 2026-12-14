@@ -1,7 +1,7 @@
 """Tool-call extraction: native streamed deltas and a forgiving text protocol.
 
 Small local models often print a tool call instead of emitting a native one. We accept:
-  <tool>{"name": "...", "arguments": {...}}</tool>                    (kodchi's text protocol)
+  <tool>{"name": "...", "arguments": {...}}</tool>                    (offpilot's text protocol)
   <tool_call>{"name": "...", "arguments": {...}}</tool_call>          (Hermes / Qwen 2.5)
   <tool_call><function=NAME><parameter=KEY>value</parameter></function></tool_call>  (Qwen3-Coder)
   ```json {"name": "...", "arguments": {...}} ```                       (fenced JSON)

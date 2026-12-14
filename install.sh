@@ -1,10 +1,10 @@
 #!/bin/sh
-# kodchi installer for macOS and Linux.
-#   curl -fsSL https://raw.githubusercontent.com/muhammadaminadd/kodchi/main/install.sh | sh
+# offpilot installer for macOS and Linux.
+#   curl -fsSL https://raw.githubusercontent.com/muhammadaminadd/offpilot/main/install.sh | sh
 set -eu
 
-REPO="https://github.com/muhammadaminadd/kodchi"
-SOURCE="${KODCHI_SOURCE:-git+$REPO}"
+REPO="https://github.com/muhammadaminadd/offpilot"
+SOURCE="${OFFPILOT_SOURCE:-git+$REPO}"
 
 say() { printf '\033[1;36m==>\033[0m %s\n' "$1"; }
 
@@ -15,11 +15,11 @@ if ! command -v uv >/dev/null 2>&1; then
   export PATH
 fi
 
-say "Installing kodchi"
+say "Installing offpilot"
 uv tool install --force --python 3.12 "$SOURCE"
 uv tool update-shell >/dev/null 2>&1 || true
 
-say "Done. Open a new terminal and run:  kodchi"
+say "Done. Open a new terminal and run:  offpilot"
 if ! command -v ollama >/dev/null 2>&1; then
   printf '\nYou also need a local model server. The easiest is Ollama:\n'
   printf '  https://ollama.com/download   then:  ollama pull qwen2.5-coder:7b\n'

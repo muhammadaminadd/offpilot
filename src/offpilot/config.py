@@ -14,7 +14,7 @@ def config_dir() -> Path:
         base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
     else:
         base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
-    return base / "kodchi"
+    return base / "offpilot"
 
 
 @dataclass
@@ -41,13 +41,13 @@ class Config:
 
 
 ENV = {
-    "base_url": "KODCHI_BASE_URL",
-    "model": "KODCHI_MODEL",
-    "api_key": "KODCHI_API_KEY",
-    "tool_mode": "KODCHI_TOOL_MODE",
-    "context_tokens": "KODCHI_CONTEXT",
-    "mode": "KODCHI_MODE",
-    "reasoning": "KODCHI_REASONING",
+    "base_url": "OFFPILOT_BASE_URL",
+    "model": "OFFPILOT_MODEL",
+    "api_key": "OFFPILOT_API_KEY",
+    "tool_mode": "OFFPILOT_TOOL_MODE",
+    "context_tokens": "OFFPILOT_CONTEXT",
+    "mode": "OFFPILOT_MODE",
+    "reasoning": "OFFPILOT_REASONING",
 }
 
 
@@ -66,7 +66,7 @@ def _apply(cfg: Config, data: dict, source: str) -> None:
     types = {f.name: f.type for f in fields(cfg)}
     for key, value in data.items():
         if key not in types:
-            raise SystemExit(f"kodchi: unknown config key {key!r} in {source}")
+            raise SystemExit(f"offpilot: unknown config key {key!r} in {source}")
         current = getattr(cfg, key)
         try:
             if isinstance(current, (bool, list)):
@@ -76,14 +76,14 @@ def _apply(cfg: Config, data: dict, source: str) -> None:
             elif isinstance(current, float):
                 value = float(value)
         except ValueError:
-            raise SystemExit(f"kodchi: bad value for {key!r} in {source}: {value!r}") from None
+            raise SystemExit(f"offpilot: bad value for {key!r} in {source}: {value!r}") from None
         setattr(cfg, key, value)
     if cfg.tool_mode not in ("auto", "native", "text"):
-        raise SystemExit(f"kodchi: tool_mode must be auto, native or text (got {cfg.tool_mode!r})")
+        raise SystemExit(f"offpilot: tool_mode must be auto, native or text (got {cfg.tool_mode!r})")
     if cfg.reasoning not in ("", "none", "low", "medium", "high"):
-        raise SystemExit(f"kodchi: reasoning must be none, low, medium or high (got {cfg.reasoning!r})")
+        raise SystemExit(f"offpilot: reasoning must be none, low, medium or high (got {cfg.reasoning!r})")
     if cfg.mode not in ("ask", "auto-edit", "plan", "yolo"):
-        raise SystemExit(f"kodchi: mode must be ask, auto-edit, plan or yolo (got {cfg.mode!r})")
+        raise SystemExit(f"offpilot: mode must be ask, auto-edit, plan or yolo (got {cfg.mode!r})")
 
 
 def save_choice(key: str, value: str) -> Path:

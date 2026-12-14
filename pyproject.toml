@@ -3,7 +3,7 @@ requires = ["hatchling>=1.24"]
 build-backend = "hatchling.build"
 
 [project]
-name = "kodchi"
+name = "offpilot"
 version = "0.1.0"
 description = "A Claude Code-style terminal coding agent for local LLMs (Ollama, LM Studio, llama.cpp, vLLM)"
 readme = "README.md"
@@ -23,12 +23,12 @@ classifiers = [
 dependencies = ["rich>=13.7", "prompt_toolkit>=3.0.43"]
 
 [project.urls]
-Homepage = "https://github.com/muhammadaminadd/kodchi"
-Issues = "https://github.com/muhammadaminadd/kodchi/issues"
-Changelog = "https://github.com/muhammadaminadd/kodchi/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/muhammadaminadd/offpilot"
+Issues = "https://github.com/muhammadaminadd/offpilot/issues"
+Changelog = "https://github.com/muhammadaminadd/offpilot/blob/main/CHANGELOG.md"
 
 [project.scripts]
-kodchi = "kodchi.cli:main"
+offpilot = "offpilot.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]

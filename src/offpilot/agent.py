@@ -14,10 +14,10 @@ from .permissions import Permissions
 from .toolcall import ToolCall, from_native, merge_deltas, parse_text, strip_think
 from .tools import TOOL_NAMES, WRITE_TOOLS, Change, ToolError, Workspace, openai_tools, text_protocol_doc, truncate
 
-INSTRUCTION_FILES = ("AGENTS.md", "KODCHI.md", "CLAUDE.md", ".github/copilot-instructions.md")
+INSTRUCTION_FILES = ("AGENTS.md", "OFFPILOT.md", "CLAUDE.md", ".github/copilot-instructions.md")
 SUMMARY_PREFIX = "Summary of the earlier conversation:\n"
-NUDGE = "(kodchi: your last reply was empty. Continue the task: call a tool, or give your final answer.)"
-PARSE_NUDGE = ("(kodchi: the model server could not parse your last reply and dropped it. Reply again; to "
+NUDGE = "(offpilot: your last reply was empty. Continue the task: call a tool, or give your final answer.)"
+PARSE_NUDGE = ("(offpilot: the model server could not parse your last reply and dropped it. Reply again; to "
                "mention tool-call tags in prose, write tool_call without angle brackets.)")
 
 
@@ -107,7 +107,7 @@ class Agent:
 
     def system_prompt(self) -> str:
         parts = [
-            f"You are kodchi, a coding assistant in the user's terminal, working in the project at "
+            f"You are offpilot, a coding assistant in the user's terminal, working in the project at "
             f"{self.ws.root} on {platform.system()}. You have tools to read, search and edit files and "
             "to run commands.",
             "Rules:\n"
@@ -199,7 +199,7 @@ class Agent:
         except client.ToolsUnsupported:
             self.native = False
             self.messages[0]["content"] = self.system_prompt()
-            self.ui.notice("this model/server has no native tool calling; using kodchi's text protocol")
+            self.ui.notice("this model/server has no native tool calling; using offpilot's text protocol")
             text, acc = self._stream(None)
         calls = from_native(acc)
         clean = strip_think(text)
@@ -386,7 +386,7 @@ class Agent:
         smaller = ctx < self.context_tokens
         self.context_tokens = int(ctx)  # the server's real window wins over the configured guess
         if smaller:
-            self.ui.notice(f"Ollama runs {self.cfg.model} with a {ctx}-token window; kodchi will stay "
+            self.ui.notice(f"Ollama runs {self.cfg.model} with a {ctx}-token window; offpilot will stay "
                            "inside it. For better results restart Ollama with OLLAMA_CONTEXT_LENGTH=16384.")
 
 

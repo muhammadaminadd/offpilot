@@ -3,12 +3,12 @@
 ## Reporting a vulnerability
 
 Please do not open a public issue. Use GitHub's private vulnerability reporting
-(**Security → Report a vulnerability** on https://github.com/muhammadaminadd/kodchi). You will get an
+(**Security → Report a vulnerability** on https://github.com/muhammadaminadd/offpilot). You will get an
 answer within 7 days.
 
 ## Threat model
 
-kodchi lets a language model act on your files and run shell commands. Its protections:
+offpilot lets a language model act on your files and run shell commands. Its protections:
 
 - File tools are confined to the project folder (resolved paths, symlinks included) and cannot write
   inside `.git`.
@@ -16,7 +16,7 @@ kodchi lets a language model act on your files and run shell commands. Its prote
   `plan` mode refuses both.
 - `allow_commands` prefix rules (`"pytest*"`) never match commands containing `; & | < > $ \` ( )`
   or newlines, so an allowed prefix cannot be chained into something else.
-- The only network connection kodchi makes is to the configured model endpoint. It warns when that
+- The only network connection offpilot makes is to the configured model endpoint. It warns when that
   endpoint is not on your machine.
 
 What it does **not** protect against:

@@ -2,8 +2,8 @@ import io
 
 from rich.console import Console
 
-from kodchi.cli import RichUI
-from kodchi.toolcall import ToolCall
+from offpilot.cli import RichUI
+from offpilot.toolcall import ToolCall
 
 
 def make_ui(answers):
@@ -34,7 +34,7 @@ def test_reasoning_line_shown_when_reply_is_only_a_tool_call():
 
 
 def test_user_message_block_keeps_lines_and_has_background():
-    from kodchi.cli import show_user_message
+    from offpilot.cli import show_user_message
     console = Console(file=io.StringIO(), width=40, force_terminal=True, color_system="truecolor")
     show_user_message(console, "fix calc.py\nand add tests")
     out = console.file.getvalue()
@@ -45,7 +45,7 @@ def test_user_message_block_keeps_lines_and_has_background():
 
 
 def test_user_message_without_colour(monkeypatch):
-    from kodchi.cli import show_user_message
+    from offpilot.cli import show_user_message
     monkeypatch.setenv("NO_COLOR", "1")
     console = Console(file=io.StringIO(), width=40, force_terminal=True)
     show_user_message(console, "salom")

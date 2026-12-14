@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from kodchi.tools import ToolError, Workspace, replace, truncate
+from offpilot.tools import ToolError, Workspace, replace, truncate
 
 
 @pytest.fixture

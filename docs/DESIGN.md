@@ -1,6 +1,6 @@
-# kodchi — design
+# offpilot — design
 
-*kodchi* (Uzbek: "coder") is a terminal coding agent built for **local** models:
+*offpilot* (offline + copilot) is an open terminal coding agent built for **local** models:
 Ollama, LM Studio, llama.cpp `llama-server`, vLLM, or any other OpenAI-compatible endpoint.
 
 ## Who it is for
@@ -23,7 +23,7 @@ emit the tool call as plain text (`<tool_call>{…}</tool_call>`, a ```json bloc
 instead of a native `tool_calls` field, some servers reject the `tools` parameter outright, and
 4k–8k default context windows fill up after two file reads.
 
-## What kodchi does differently
+## What offpilot does differently
 
 1. **Two tool-call protocols, one parser.** Native OpenAI `tools` when the server supports them;
    if the server rejects `tools` (or `tool_mode = "text"`), the tools are described in the system
