@@ -10,7 +10,14 @@ All notable changes to this project are documented here. The format follows
 - `reasoning` config / `--think none|low|medium|high` (sent as `reasoning_effort`); reasoning of thinking
   models is shown dimmed in the TUI and never sent back to the model.
 
+### Changed
+- The model answers greetings and questions without tools and edits only when asked; it replies in
+  the user's language and says what it is about to do before a tool call.
+- Approval prompt is highlighted with `[y]es / [n]o / [a]lways`; Enter alone no longer approves.
+- When a reply is only a tool call, the model's last thought is shown dimmed.
+
 ### Fixed
+- prompt_toolkit's "terminal doesn't support cursor position requests (CPR)" warning in embedded terminals.
 - A turn that ended with reasoning only (no text, no tool call) silently ended the task; kodchi now
   nudges the model once and then explains.
 - Ollama + Qwen 3.5 returned HTTP 500 "EOF" whenever `<tool_call` appeared in a message (file contents,

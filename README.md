@@ -28,13 +28,13 @@ $ kodchi
  def add(a, b):
 -    return a - b
 +    return a + b
-Apply this change? yes / no / always (all edits this session) / or type what to do instead: y
+ Apply this change?  [y]es / [n]o / [a]lways (all edits, this session) · or type what to do instead › y
   ⎿ updated calc.py (12 lines)
 ● run(python -m pytest -q)
 ╭──────────────────────╮
 │ python -m pytest -q  │
 ╰──────────────────────╯
-Run this command? yes / no / always (this exact command this session) / or type what to do instead: a
+ Run this command?  [y]es / [n]o / [a]lways (this command, this session) · or type what to do instead › a
   ⎿ exit code 0
     4 passed in 0.02s
 Fixed add() in calc.py: it subtracted instead of adding. All 4 tests pass.
@@ -125,7 +125,8 @@ at the project root and adds it to the system prompt. Put build/test commands an
 ### Safety
 
 - Reads are free. Every **write shows a diff** and every **shell command** is shown before it runs;
-  you answer **y**es, **n**o, **a**lways, or type what the model should do instead.
+  you answer **y**es, **n**o, **a**lways, or type what the model should do instead. Enter alone
+  never approves anything.
 - Modes: `ask` (default), `auto-edit` (edits without asking, commands still ask), `plan` (read-only),
   `yolo` (no questions; use only in a throwaway checkout).
 - File tools cannot leave the project folder (symlinks included) or write inside `.git`.
