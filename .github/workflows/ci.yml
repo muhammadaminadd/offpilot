@@ -36,3 +36,25 @@ jobs:
           uv tool install dist/*.whl
           offpilot --version
           offpilot --base-url http://127.0.0.1:9 --list-models && exit 1 || echo "clear error when no server: ok"
+
+  installers:
+    # The one-line installers from this checkout, on runners without uv preinstalled.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: install.sh
+        if: runner.os != 'Windows'
+        run: |
+          OFFPILOT_SOURCE="$PWD" sh install.sh
+          "$HOME/.local/bin/offpilot" --version
+      - name: install.ps1
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:OFFPILOT_SOURCE = (Get-Location).Path
+          ./install.ps1
+          & "$env:USERPROFILE\.local\bin\offpilot.exe" --version

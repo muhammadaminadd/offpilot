@@ -2,7 +2,7 @@
 #   irm https://raw.githubusercontent.com/muhammadaminadd/offpilot/main/install.ps1 | iex
 $ErrorActionPreference = "Stop"
 
-$Source = if ($env:OFFPILOT_SOURCE) { $env:OFFPILOT_SOURCE } else { "git+https://github.com/muhammadaminadd/offpilot" }
+$Source = if ($env:OFFPILOT_SOURCE) { $env:OFFPILOT_SOURCE } else { "https://github.com/muhammadaminadd/offpilot/archive/refs/heads/main.zip" }
 
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     Write-Host "==> Installing uv (Python package manager from astral.sh)" -ForegroundColor Cyan

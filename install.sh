@@ -4,7 +4,7 @@
 set -eu
 
 REPO="https://github.com/muhammadaminadd/offpilot"
-SOURCE="${OFFPILOT_SOURCE:-git+$REPO}"
+SOURCE="${OFFPILOT_SOURCE:-https://github.com/muhammadaminadd/offpilot/archive/refs/heads/main.zip}"
 
 say() { printf '\033[1;36m==>\033[0m %s\n' "$1"; }
 
