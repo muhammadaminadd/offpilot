@@ -126,6 +126,7 @@ def test_header_fits_narrow_terminal():
         out = console.file.getvalue()
         assert all(len(ln) <= width for ln in out.splitlines()), (width, out)
         assert "mode ask" in out and "try-project" in out
+        assert ("██" in out) == (width >= 60)  # logo only when there is room beside the text
     assert short_path(Path("/a/bb/scratchpad/try-project"), 24) == "…/scratchpad/try-project"
     assert short_path(Path.home() / "x", 80) == "~/x"
 

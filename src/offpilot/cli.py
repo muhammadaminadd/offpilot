@@ -337,16 +337,58 @@ def short_path(path: Path, width: int) -> str:
     return "…" + s[-(width - 1):]
 
 
+# Pixel paper plane ("pilot"), one "██" per pixel so pixels come out square.
+LOGO = [
+    ".......#",
+    ".....##.",
+    "...####.",
+    "#######.",
+    "...##.#.",
+    "....#...",
+]
+LOGO_FROM, LOGO_TO = (0x2D, 0xD4, 0xBF), (0x81, 0x8C, 0xF8)  # teal -> indigo, left to right
+LOGO_COLS = len(LOGO[0]) * 2 + 3  # logo cells + gap before the text
+
+
+def _logo_row(row: str) -> Text:
+    t, n = Text(), len(row) - 1
+    for x, px in enumerate(row):
+        if px == "#":
+            r, g, b = (round(a + (z - a) * x / n) for a, z in zip(LOGO_FROM, LOGO_TO, strict=True))
+            t.append("██", f"#{r:02x}{g:02x}{b:02x}")
+        else:
+            t.append("  ")
+    return t
+
+
 def header(console: Console, agent: Agent) -> None:
-    """Plain lines, no box: a terminal re-wraps plain text cleanly when it is narrowed later."""
+    """Logo + plain lines, no box and no padding to the terminal width, so a later narrowing re-wraps cleanly."""
     cfg, root = agent.cfg, agent.ws.root
     instr = load_instructions(root).split(":", 1)[0].replace("Project instructions from ", "")
     url = cfg.base_url.removeprefix("http://")
-    console.print(Text.assemble((f"offpilot {__version__}", "bold"), (" · ", "dim"), (cfg.model, "cyan"),
-                                (f" · {url}", "dim")))
-    console.print(short_path(root, max(10, console.width)), style="dim", markup=False, highlight=False)
-    console.print(" · ".join([instr + " loaded"] * bool(instr) + [
-        f"mode {agent.perms.mode}", f"tools {cfg.tool_mode}", "/help"]), style="dim", highlight=False)
+    logo = console.width >= LOGO_COLS + 36  # too narrow: text only
+    width = max(10, console.width - LOGO_COLS * logo)
+    lines = [
+        Text(f"offpilot {__version__}", "bold #818cf8"),
+        Text.assemble((cfg.model, "cyan"), (f" · {url}", "dim")),
+        Text(short_path(root, width), "dim"),
+        Text(" · ".join([instr + " loaded"] * bool(instr) + [
+            f"mode {agent.perms.mode}", f"tools {cfg.tool_mode}", "/help"]), "dim"),
+    ]
+    if logo:
+        top = (len(LOGO) - len(lines)) // 2
+        rows = []
+        for y, row in enumerate(LOGO):
+            line = _logo_row(row)
+            if 0 <= y - top < len(lines):
+                line.append("   ").append_text(lines[y - top])
+            line.rstrip()
+            rows.append(line)
+        lines = rows
+    console.print()
+    for line in lines:
+        console.print(line, highlight=False, overflow="fold")
+    console.print("─" * min(48, console.width), style="dim")
 
 
 def start_screen(console: Console, agent: Agent, clear: bool) -> None:
