@@ -88,3 +88,22 @@ def test_eof_never_approves():
     ui, console = make_ui([])
     TypeAhead(ui, console, [])
     assert ui.confirm(ToolCall("write_file", {"path": "x"}), None) == "n"
+
+
+def test_header_fits_narrow_terminal():
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from offpilot.cli import header, short_path
+    agent = SimpleNamespace(
+        cfg=SimpleNamespace(model="qwen3.5:9b", base_url="http://localhost:11434/v1", tool_mode="auto"),
+        ws=SimpleNamespace(root=Path("/private/tmp/claude-501/s/462569190629/scratchpad/try-project")),
+        perms=SimpleNamespace(mode="ask"))
+    for width in (40, 60, 80):
+        console = Console(file=io.StringIO(), width=width)
+        header(console, agent)
+        lines = console.file.getvalue().splitlines()
+        assert all(len(ln) <= width for ln in lines), (width, lines)
+        assert "mode ask" in console.file.getvalue() and "try-project" in console.file.getvalue()
+    assert short_path(Path("/a/bb/scratchpad/try-project"), 24) == "…/scratchpad/try-project"
+    assert short_path(Path.home() / "x", 80) == "~/x"

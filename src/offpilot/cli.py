@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import os
 import sys
 from pathlib import Path
 
@@ -276,13 +277,47 @@ def pick_model(models: list[str], console: Console) -> str:
 USER_STYLE = "#eeeeee on #3a3a3a"
 
 
+def short_path(path: Path, width: int) -> str:
+    """`~` for home, then drop leading folders (…/a/b) until it fits in width."""
+    s, home = str(path), str(Path.home())
+    if s == home or s.startswith(home + "/"):
+        s = "~" + s[len(home):]
+    if len(s) <= width:
+        return s
+    parts = s.split("/")
+    for i in range(1, len(parts)):
+        tail = "…/" + "/".join(parts[i:])
+        if len(tail) <= width:
+            return tail
+    return "…" + s[-(width - 1):]
+
+
+def _pack(segments: list[tuple[str, str]], width: int, sep: str = " · ") -> Text:
+    """Join (text, style) segments with sep, starting a new line where the next one would not fit."""
+    out, used = Text(), 0
+    for seg, style in segments:
+        if used and used + len(sep) + len(seg) > width:
+            out.append("\n")
+            used = 0
+        elif used:
+            out.append(sep, style="dim")
+            used += len(sep)
+        out.append(seg, style=style)
+        used += len(seg)
+    return out
+
+
 def header(console: Console, agent: Agent) -> None:
     cfg, root = agent.cfg, agent.ws.root
     instr = load_instructions(root).split(":", 1)[0].replace("Project instructions from ", "")
-    console.print(Panel.fit(
-        f"[bold]offpilot[/] {__version__} · [cyan]{cfg.model}[/] @ {cfg.base_url}\n"
-        f"[dim]{root}{'  ·  ' + instr + ' loaded' if instr else ''}  ·  mode {agent.perms.mode}  ·  "
-        f"tools {cfg.tool_mode}  ·  /help[/]", border_style="cyan"))
+    inner = max(10, console.width - 4)  # border + padding
+    top = [(f"offpilot {__version__} ·", "bold"), (cfg.model, "cyan"), (f"@ {cfg.base_url}", "")]
+    bottom = [(short_path(root, inner), "dim")] + ([(instr + " loaded", "dim")] if instr else []) + [
+        (f"mode {agent.perms.mode}", "dim"), (f"tools {cfg.tool_mode}", "dim"), ("/help", "dim")]
+    body = _pack(top, inner, " ")
+    body.append("\n")
+    body.append_text(_pack(bottom, inner))
+    console.print(Panel.fit(body, border_style="cyan"))
 
 
 def clear_screen(console: Console) -> None:
@@ -303,8 +338,6 @@ def show_user_message(console: Console, text: str) -> None:
         console.print(Padding(body, (0, 1), style=USER_STYLE, expand=True))
 
 def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
-    import os
-
     # Some embedded terminals never answer cursor-position requests; prompt_toolkit then prints a warning.
     os.environ.setdefault("PROMPT_TOOLKIT_NO_CPR", "1")
     from prompt_toolkit import PromptSession
@@ -458,6 +491,11 @@ def main(argv: list[str] | None = None) -> None:
         prompt = sys.stdin.read()
     oneshot = prompt is not None
     interactive = sys.stdin.isatty()
+    if sys.stdout.isatty():
+        # rich pins its width to $COLUMNS when set; on a real terminal ask the tty instead, per print,
+        # so output follows resizes (some embedded terminals export a stale COLUMNS).
+        os.environ.pop("COLUMNS", None)
+        os.environ.pop("LINES", None)
     console = Console(stderr=oneshot)
 
     models = connect(cfg, console, interactive and not oneshot and not args.list_models)
