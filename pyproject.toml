@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "offpilot"
-version = "0.1.0"
+version = "1.0.0"
 description = "A Claude Code-style terminal coding agent for local LLMs (Ollama, LM Studio, llama.cpp, vLLM)"
 readme = "README.md"
 license = "MIT"
@@ -13,7 +13,7 @@ requires-python = ">=3.11"
 authors = [{ name = "Muhammad Amin" }]
 keywords = ["llm", "ollama", "coding-agent", "cli", "local-ai", "lm-studio", "llama.cpp", "agent"]
 classifiers = [
-  "Development Status :: 4 - Beta",
+  "Development Status :: 5 - Production/Stable",
   "Environment :: Console",
   "Intended Audience :: Developers",
   "Operating System :: OS Independent",

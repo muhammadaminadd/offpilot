@@ -1,14 +1,11 @@
-# Homebrew formula for offpilot. NOT published yet.
-# To publish: tag v0.1.0 on GitHub, replace the sha256 below with
-#   curl -sL https://github.com/muhammadaminadd/offpilot/archive/refs/tags/v0.1.0.tar.gz | shasum -a 256
-# then put this file in a tap repo (muhammadaminadd/homebrew-tap, Formula/offpilot.rb):
+# Homebrew formula for offpilot, published in muhammadaminadd/homebrew-tap (Formula/offpilot.rb):
 #   brew install muhammadaminadd/tap/offpilot
 class Offpilot < Formula
   include Language::Python::Virtualenv
 
   desc "Terminal coding agent for local LLMs (Ollama, LM Studio, llama.cpp, vLLM)"
   homepage "https://github.com/muhammadaminadd/offpilot"
-  url "https://github.com/muhammadaminadd/offpilot/archive/refs/tags/v0.1.0.tar.gz"
+  url "https://github.com/muhammadaminadd/offpilot/archive/refs/tags/v1.0.0.tar.gz"
   sha256 "REPLACE_WITH_TARBALL_SHA256"
   license "MIT"
 

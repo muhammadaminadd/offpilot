@@ -6,29 +6,28 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Changed
-- Renamed from kodchi to offpilot: command `offpilot`, env vars `OFFPILOT_*`, config dir `offpilot`,
-  project instructions file `OFFPILOT.md`.
-- The permission mode is shown in the prompt (`ask ›`) and changes live with Shift+Tab; the bottom
-  status bar was removed because it never rendered with cursor-position requests turned off.
+## [1.0.0] - 2026-12-14
+
+First public release.
 
 ### Added
+- Startup header with a pixel paper-plane logo; plain, unboxed lines that re-wrap cleanly in narrow terminals.
 - The interactive TUI clears the screen on start so the header is at the top (scrollback is kept);
   `--no-clear`, `no_clear = true` or `OFFPILOT_NO_CLEAR=1` turns it off.
 - `reasoning` config / `--think none|low|medium|high` (sent as `reasoning_effort`); reasoning of thinking
   models is shown dimmed in the TUI and never sent back to the model.
 
 ### Changed
+- Renamed from kodchi to offpilot: command `offpilot`, env vars `OFFPILOT_*`, config dir `offpilot`,
+  project instructions file `OFFPILOT.md`.
+- The permission mode is shown in the prompt (`ask ›`) and changes live with Shift+Tab; the bottom
+  status bar was removed because it never rendered with cursor-position requests turned off.
 - The model answers greetings and questions without tools and edits only when asked; it replies in
   the user's language and says what it is about to do before a tool call.
 - Approval prompt is highlighted with `[y]es / [n]o / [a]lways`; Enter alone no longer approves.
 - When a reply is only a tool call, the model's last thought is shown dimmed.
 - Your own messages are shown as a block on a muted grey background (plain `›` text with `NO_COLOR`).
 - `/clear` also clears the screen and scrollback and redraws the header.
-
-### Security
-- Keys typed before an approval prompt appeared (e.g. extra Enter presses) could answer it. Pending input
-  is now flushed before every prompt, and only an explicit `y`/`yes`/`a`/`always` approves.
 
 ### Fixed
 - Greetings and small talk ("salom", "nima gap", "hi", …) get a text-only turn: no tools are offered,
@@ -43,7 +42,11 @@ All notable changes to this project are documented here. The format follows
   the refusal now tells it not to retry.
 - The context budget now follows Ollama's real window in both directions.
 
-## [0.1.0] - 2026-12-14
+### Security
+- Keys typed before an approval prompt appeared (e.g. extra Enter presses) could answer it. Pending input
+  is now flushed before every prompt, and only an explicit `y`/`yes`/`a`/`always` approves.
+
+## [0.1.0] - 2026-12-14 (internal preview, not published)
 
 ### Added
 - Interactive terminal session with streaming output, markdown rendering, slash commands
@@ -61,5 +64,5 @@ All notable changes to this project are documented here. The format follows
 - Project instructions from `AGENTS.md` / `OFFPILOT.md` / `CLAUDE.md`.
 - Installers for macOS/Linux (`install.sh`) and Windows (`install.ps1`), Homebrew formula draft.
 
-[Unreleased]: https://github.com/muhammadaminadd/offpilot/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/muhammadaminadd/offpilot/releases/tag/v0.1.0
+[Unreleased]: https://github.com/muhammadaminadd/offpilot/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/muhammadaminadd/offpilot/releases/tag/v1.0.0

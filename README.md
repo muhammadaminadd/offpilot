@@ -60,7 +60,13 @@ See [docs/DESIGN.md](docs/DESIGN.md) for how it compares with Aider, OpenCode an
 
 ## Install
 
-macOS / Linux:
+Homebrew (macOS / Linux):
+
+```bash
+brew install muhammadaminadd/tap/offpilot
+```
+
+macOS / Linux, one-line script:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/muhammadaminadd/offpilot/main/install.sh | sh
