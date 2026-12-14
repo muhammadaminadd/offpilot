@@ -1,0 +1,415 @@
+"""Command line entry point: connection setup, interactive REPL, one-shot mode, rendering."""
+
+from __future__ import annotations
+
+import argparse
+import difflib
+import sys
+from pathlib import Path
+
+from rich.console import Console, Group
+from rich.live import Live
+from rich.markdown import Markdown
+from rich.panel import Panel
+from rich.spinner import Spinner
+from rich.syntax import Syntax
+from rich.text import Text
+
+from . import __version__, client, config
+from .agent import Agent, load_instructions
+from .permissions import MODES, Permissions
+from .toolcall import ToolCall
+from .tools import Change, Workspace
+
+HELP = """\
+**Slash commands**
+
+| command | what it does |
+|---|---|
+| `/help` | this help |
+| `/model [name]` | list local models or switch model (saved as default) |
+| `/mode [ask\\|auto-edit\\|plan\\|yolo]` | permission mode (Shift+Tab cycles) |
+| `/undo` | revert the last file change kodchi made |
+| `/diff` | `git diff` of the working tree |
+| `/compact` | summarise the conversation to free context |
+| `/clear` | start a fresh conversation |
+| `/tokens` | context window usage |
+| `/init` | ask the model to write an `AGENTS.md` for this project |
+| `/exit` | quit (also Ctrl+D) |
+
+Enter sends · Esc then Enter inserts a newline · Ctrl+C interrupts the model.
+"""
+
+NO_SERVER = """\
+[bold red]No local model server found.[/]
+
+kodchi looked for Ollama (:11434), LM Studio (:1234), llama.cpp (:8080) and vLLM (:8000).
+
+[bold]Quick start with Ollama[/]
+  1. Install it: https://ollama.com/download   (macOS: [cyan]brew install ollama[/])
+  2. Start it:   [cyan]ollama serve[/]   (the desktop app starts it for you)
+  3. Get a coding model, e.g. [cyan]ollama pull qwen2.5-coder:7b[/]  (~4.7 GB)
+  4. Run [cyan]kodchi[/] again.
+
+[bold]Other servers[/]
+  LM Studio: Developer tab → Start server.  llama.cpp: [cyan]llama-server -m model.gguf --jinja[/]
+  Any OpenAI-compatible URL: [cyan]kodchi --base-url http://host:port/v1[/] or set KODCHI_BASE_URL.
+"""
+
+INIT_PROMPT = (
+    "Explore this project (list_files, read the README and the build/config files) and write a concise "
+    "AGENTS.md at the project root for coding agents: what the project is, how to build, run and test "
+    "it, code layout, and conventions. Under 60 lines. Do not change any other file."
+)
+
+
+class RichUI:
+    """Renders the agent's activity in the terminal."""
+
+    def __init__(self, console: Console, interactive: bool, auto_yes: bool = False, oneshot: bool = False):
+        self.console = console
+        self.interactive = interactive
+        self.auto_yes = auto_yes
+        self.oneshot = oneshot
+        self.live: Live | None = None
+        self.buffer = ""
+        self.reasoning = 0
+        self.pending = ""  # oneshot: text shown only if more work follows
+
+    # -- streaming --
+    def _render(self):
+        if not self.buffer.strip():
+            label = f"thinking… ({self.reasoning} chars)" if self.reasoning else "thinking…"
+            return Spinner("dots", Text(label, style="dim"))
+        tail = "\n".join(self.buffer.rstrip().splitlines()[-12:])
+        return Group(Spinner("dots", Text("writing…", style="dim")), Text(tail, style="dim"))
+
+    def begin_stream(self):
+        self.buffer, self.reasoning = "", 0
+        if self.console.is_terminal:
+            self.live = Live(get_renderable=self._render, console=self.console, transient=True,
+                             refresh_per_second=10)
+            self.live.start()
+
+    def on_text(self, chunk):
+        self.buffer += chunk
+
+    def on_reasoning(self, chunk):
+        self.reasoning += len(chunk)
+
+    def stop(self):
+        if self.live:
+            self.live.stop()
+            self.live = None
+
+    def end_stream(self, text):
+        self.stop()
+        if not text:
+            return
+        if self.oneshot:
+            self.pending = text
+        else:
+            self.console.print(Markdown(text))
+
+    # -- tools --
+    def on_tool_start(self, call: ToolCall, change: Change | None):
+        if self.pending:
+            self.console.print(Markdown(self.pending), style="dim")
+            self.pending = ""
+        self.console.print(Text.assemble(("● ", "cyan"), (call.name, "bold"), (f"({_summary(call)})", "dim")))
+        if change is not None:
+            self.console.print(render_diff(change))
+        elif call.name == "run":
+            self.console.print(Panel(Syntax(str(call.args.get("command", "")), "bash", word_wrap=True),
+                                     border_style="yellow", expand=False))
+
+    def confirm(self, call: ToolCall, change: Change | None) -> str:
+        if self.auto_yes:
+            return "y"
+        if not self.interactive:
+            return "n:not running interactively; rerun with --yes or --mode auto-edit to allow this"
+        what = "Apply this change" if change is not None else "Run this command"
+        always = "all edits this session" if change is not None else "this exact command this session"
+        try:
+            answer = self.console.input(
+                f"[bold yellow]{what}?[/] [bold]y[/]es / [bold]n[/]o / [bold]a[/]lways ({always}) / "
+                "or type what to do instead: ").strip()
+        except EOFError:
+            return "n"
+        low = answer.lower()
+        if low in ("y", "yes", ""):
+            return "y"
+        if low in ("a", "always"):
+            return "a"
+        if low in ("n", "no"):
+            return "n"
+        return "n:" + answer
+
+    def on_tool_result(self, call: ToolCall, result: str):
+        lines = result.strip().splitlines() or [""]
+        if call.name == "read_file" and not result.startswith("Error"):
+            shown = [f"read {len(lines)} lines"]
+        else:
+            shown = lines[:4] + ([f"… (+{len(lines) - 4} lines)"] if len(lines) > 4 else [])
+        style = "red" if result.startswith("Error") or "declined" in result[:40] else "dim"
+        for i, ln in enumerate(shown):
+            self.console.print(Text(("  ⎿ " if i == 0 else "    ") + ln[:200], style=style))
+
+    def notice(self, message):
+        self.stop()
+        self.console.print(f"[yellow]› {message}[/]")
+
+
+def _summary(call: ToolCall) -> str:
+    a = call.args
+    for key in ("path", "command", "pattern", "args"):
+        if key in a:
+            v = str(a[key]).replace("\n", " ")
+            return v if len(v) < 80 else v[:77] + "…"
+    return ""
+
+
+def render_diff(change: Change, max_lines: int = 120):
+    old = (change.old or "").splitlines(keepends=True)
+    new = change.new.splitlines(keepends=True)
+    label = "new file" if change.old is None else "a/" + change.rel
+    lines = list(difflib.unified_diff(old, new, label, "b/" + change.rel, n=2))
+    text = "".join(ln if ln.endswith("\n") else ln + "\n" for ln in lines)
+    if len(lines) > max_lines:
+        text = "".join(lines[:max_lines]) + f"\n... {len(lines) - max_lines} more diff lines\n"
+    return Syntax(text.rstrip("\n") or "(no textual change)", "diff", word_wrap=True)
+
+
+# ---------------------------------------------------------------- connection
+
+def connect(cfg: config.Config, console: Console, interactive: bool) -> list[str]:
+    """Fill cfg.base_url and cfg.model. Returns the server's model list."""
+    if cfg.base_url:
+        cfg.base_url = client.normalize_url(cfg.base_url)
+        try:
+            models = client.list_models(cfg.base_url, cfg.api_key)
+        except client.ModelError as e:
+            console.print(f"[red]{e}[/]\nIs the server running? Check base_url / KODCHI_BASE_URL.")
+            raise SystemExit(1) from None
+    else:
+        found = client.discover()
+        if not found:
+            console.print(NO_SERVER)
+            raise SystemExit(1)
+        with_models = [f for f in found if f[2]] or found
+        name, cfg.base_url, models = with_models[0]
+        if len(found) > 1:
+            console.print(f"[dim]found {', '.join(f[0] for f in found)}; using {name}[/]")
+    chat_models = [m for m in models if "embed" not in m.lower()] or models
+    if not chat_models:
+        console.print(f"[red]The server at {cfg.base_url} has no models.[/]\n"
+                      "With Ollama: [cyan]ollama pull qwen2.5-coder:7b[/] (or any coding model).")
+        raise SystemExit(1)
+    if cfg.model and cfg.model not in models:
+        console.print(f"[yellow]model {cfg.model!r} is not on {cfg.base_url}; available: "
+                      f"{', '.join(chat_models)}[/]")
+        cfg.model = ""
+    if not cfg.model:
+        cfg.model = pick_model(chat_models, console) if interactive and len(chat_models) > 1 \
+            else _default_model(chat_models)
+    return chat_models
+
+
+def _default_model(models: list[str]) -> str:
+    return next((m for m in models if "coder" in m.lower()), models[0])
+
+
+def pick_model(models: list[str], console: Console) -> str:
+    default = _default_model(models)
+    for i, m in enumerate(models, 1):
+        console.print(f"  [cyan]{i:>2}[/] {m}{'  [dim](default)[/]' if m == default else ''}")
+    while True:
+        try:
+            raw = console.input("Pick a model number (Enter = default): ").strip()
+        except EOFError:
+            return default
+        if not raw:
+            return default
+        if raw.isdigit() and 1 <= int(raw) <= len(models):
+            return models[int(raw) - 1]
+        if raw in models:
+            return raw
+
+
+# ---------------------------------------------------------------- REPL
+
+def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
+    from prompt_toolkit import PromptSession
+    from prompt_toolkit.completion import WordCompleter
+    from prompt_toolkit.history import FileHistory
+    from prompt_toolkit.key_binding import KeyBindings
+
+    commands = ["/help", "/model", "/mode", "/undo", "/diff", "/compact", "/clear", "/tokens", "/init", "/exit"]
+    kb = KeyBindings()
+
+    @kb.add("enter")
+    def _(event):
+        event.current_buffer.validate_and_handle()
+
+    @kb.add("escape", "enter")
+    def _(event):
+        event.current_buffer.insert_text("\n")
+
+    @kb.add("s-tab")
+    def _(event):
+        agent.perms.cycle()
+        event.app.invalidate()
+
+    def toolbar():
+        pct = min(100, agent.tokens() * 100 // max(1, agent.context_tokens))
+        return f" {agent.cfg.model} · mode: {agent.perms.mode} (Shift+Tab) · context {pct}% · /help "
+
+    hist = config.config_dir() / "history"
+    hist.parent.mkdir(parents=True, exist_ok=True)
+    session = PromptSession(history=FileHistory(str(hist)), key_bindings=kb, multiline=True,
+                            completer=WordCompleter(commands, sentence=True), bottom_toolbar=toolbar)
+    while True:
+        try:
+            line = session.prompt("› ").strip()
+        except KeyboardInterrupt:
+            continue
+        except EOFError:
+            return
+        if not line:
+            continue
+        if line.startswith("/"):
+            action = slash(line, agent, console, models)
+            if action == "exit":
+                return
+            if action == "init":
+                run_turn(agent, ui, console, INIT_PROMPT)
+            continue
+        run_turn(agent, ui, console, line)
+
+
+def run_turn(agent: Agent, ui: RichUI, console: Console, text: str) -> str | None:
+    try:
+        return agent.run(text)
+    except KeyboardInterrupt:
+        ui.stop()
+        console.print("[yellow]interrupted[/]")
+    except client.ModelError as e:
+        ui.stop()
+        console.print(f"[red]model error:[/] {e}")
+    return None
+
+
+def slash(line: str, agent: Agent, console: Console, models: list[str]) -> str | None:
+    cmd, _, arg = line.partition(" ")
+    arg = arg.strip()
+    if cmd in ("/exit", "/quit", "/q"):
+        return "exit"
+    if cmd == "/help":
+        console.print(Markdown(HELP))
+    elif cmd == "/clear":
+        agent.reset()
+        console.print("[dim]conversation cleared[/]")
+    elif cmd == "/compact":
+        if not agent.compact():
+            console.print("[dim]nothing to compact yet[/]")
+        else:
+            console.print(f"[dim]context now ~{agent.tokens()} tokens[/]")
+    elif cmd == "/undo":
+        done = agent.ws.undo()
+        console.print(f"[green]{done}[/]" if done else "[dim]nothing to undo[/]")
+        if done:
+            agent.messages.append({"role": "user", "content": f"(note: the user undid your last change: {done})"})
+            agent.messages.append({"role": "assistant", "content": "Noted."})
+    elif cmd == "/diff":
+        console.print(Syntax(agent.ws.run_tool("git", {"args": "diff"}), "diff"))
+    elif cmd == "/tokens":
+        console.print(f"~{agent.tokens()} of {agent.context_tokens} tokens "
+                      f"({len(agent.messages)} messages; compacts at 70%)")
+    elif cmd == "/mode":
+        if arg and arg not in MODES:
+            console.print(f"[red]modes: {', '.join(MODES)}[/]")
+        else:
+            agent.perms.mode = arg or agent.perms.cycle()
+            console.print(f"mode: [bold]{agent.perms.mode}[/]")
+    elif cmd == "/model":
+        try:
+            models[:] = client.list_models(agent.cfg.base_url, agent.cfg.api_key) or models
+        except client.ModelError as e:
+            console.print(f"[red]{e}[/]")
+        choice = arg if arg in models else pick_model(models, console) if not arg else None
+        if choice is None:
+            console.print(f"[red]unknown model {arg!r}[/]")
+        else:
+            agent.cfg.model = choice
+            path = config.save_choice("model", choice)
+            console.print(f"model: [bold]{choice}[/] [dim](saved to {path})[/]")
+    elif cmd == "/init":
+        return "init"
+    else:
+        console.print(f"[red]unknown command {cmd}[/] — /help lists them")
+    return None
+
+
+# ---------------------------------------------------------------- main
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="kodchi", description="A terminal coding agent for local LLMs.")
+    p.add_argument("-p", "--prompt", help="run one task non-interactively and print the answer ('-' = stdin)")
+    p.add_argument("-m", "--model", help="model name (see --list-models)")
+    p.add_argument("--base-url", help="OpenAI-compatible endpoint, e.g. http://localhost:11434/v1")
+    p.add_argument("--mode", choices=MODES, help="permission mode (default: ask)")
+    p.add_argument("-y", "--yes", action="store_true", help="approve every write and command (careful)")
+    p.add_argument("--tools", choices=["auto", "native", "text"], help="tool-call protocol (default: auto)")
+    p.add_argument("--context", type=int, help="context window in tokens the model runs with")
+    p.add_argument("-C", "--cwd", type=Path, help="project folder (default: current directory)")
+    p.add_argument("--list-models", action="store_true", help="list models of the local server and exit")
+    p.add_argument("--version", action="version", version=f"kodchi {__version__}")
+    return p
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = build_parser().parse_args(argv)
+    cfg = config.load()
+    for key, val in (("model", args.model), ("base_url", args.base_url), ("mode", args.mode),
+                     ("tool_mode", args.tools), ("context_tokens", args.context)):
+        if val:
+            setattr(cfg, key, val)
+    root = (args.cwd or Path.cwd()).resolve()
+    if not root.is_dir():
+        raise SystemExit(f"kodchi: {root} is not a directory")
+
+    prompt = args.prompt
+    if prompt == "-" or (prompt is None and not sys.stdin.isatty() and not args.list_models):
+        prompt = sys.stdin.read()
+    oneshot = prompt is not None
+    interactive = sys.stdin.isatty()
+    console = Console(stderr=oneshot)
+
+    models = connect(cfg, console, interactive and not oneshot and not args.list_models)
+    if args.list_models:
+        for m in models:
+            print(m)
+        return
+    if not cfg.endpoint_is_local():
+        console.print(f"[yellow]note: {cfg.base_url} is not on this machine; your code is sent there.[/]")
+
+    ws = Workspace(root, cfg.shell_timeout, cfg.max_tool_output)
+    perms = Permissions(cfg.mode, cfg.allow_commands)
+    ui = RichUI(console, interactive=interactive, auto_yes=args.yes, oneshot=oneshot)
+    agent = Agent(cfg, ws, perms, ui)
+
+    if oneshot:
+        answer = run_turn(agent, ui, console, prompt.strip())
+        if answer is None:
+            raise SystemExit(1)
+        out = Console()
+        out.print(Markdown(answer) if out.is_terminal else answer, markup=False)
+        return
+
+    instr = load_instructions(root).split(":", 1)[0].replace("Project instructions from ", "")
+    console.print(Panel.fit(
+        f"[bold]kodchi[/] {__version__} · [cyan]{cfg.model}[/] @ {cfg.base_url}\n"
+        f"[dim]{root}{'  ·  ' + instr + ' loaded' if instr else ''}  ·  mode {perms.mode}  ·  "
+        f"tools {cfg.tool_mode}  ·  /help[/]", border_style="cyan"))
+    repl(agent, ui, console, models)
+    console.print("[dim]bye[/]")
