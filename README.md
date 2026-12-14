@@ -110,7 +110,8 @@ offpilot --no-clear                   # keep the shell output on screen (offpilo
 
 | Slash command | |
 |---|---|
-| `/model [name]` | pick a model (remembered) |
+| `/model [name]` | pick a model or an agent CLI (remembered) |
+| `/agent [name\|local]` | drive an installed agent CLI, or go back to local |
 | `/mode [ask\|auto-edit\|plan\|yolo]` | permission mode; **Shift+Tab** cycles |
 | `/undo` | revert the last file change |
 | `/diff` | show `git diff` |
@@ -121,6 +122,29 @@ offpilot --no-clear                   # keep the shell output on screen (offpilo
 | `/help`, `/exit` | |
 
 **Enter** sends, **Esc Enter** adds a newline, **Ctrl+C** interrupts the model, **Ctrl+D** quits.
+
+### Agent backends
+
+Already signed in to Claude Code, Antigravity, Gemini CLI or Codex? offpilot can drive that CLI instead
+of a local model, with the CLI's own login: no API keys, and offpilot never touches your credentials.
+It only starts the installed command; the agent runs its own tools, and offpilot shows the stream and
+asks you before each edit or command the agent wants (same y / n / a prompt and modes).
+
+```bash
+offpilot --agent claude      # Claude Code (claude, stream-json)
+offpilot --agent agy         # Antigravity (agy acp)
+offpilot --agent gemini      # Gemini CLI (gemini --acp)
+offpilot --agent codex       # Codex, via the codex-acp adapter on PATH
+offpilot --agent local       # back to a local model
+```
+
+`/agent` switches inside a session (new conversation) and `/model` lists local models plus the agent
+CLIs found on PATH. **These are cloud agents**: your prompts and the code they read go to that provider;
+offpilot marks them `☁` in the header and prompt and says so once per session. Not signed in? Run the
+CLI yourself first (`claude` then `/login`, `agy login`, `gemini`, `codex login`). `/undo`, `/compact`
+and `/tokens` are for local models; the agent keeps its own history.
+The agent decides which actions need a permission request (Claude Code, for example, runs read-only
+commands such as `ls` without asking); offpilot answers every request it gets.
 
 ### Project instructions
 
@@ -144,6 +168,7 @@ at the project root and adds it to the system prompt. Put build/test commands an
   sandboxed: a command you approve can do anything you can. Read it before you say yes.
 - In `-p` mode without a terminal, writes and commands are refused unless you pass `--yes` or a mode.
 - offpilot talks only to the configured model endpoint and warns when that endpoint is not local.
+  With `--agent`, the agent CLI does the talking, under its own login; offpilot marks it `☁`.
 
 ## Configuration
 
@@ -162,11 +187,12 @@ max_tool_output = 8000       # characters of one tool result the model sees
 mode = "ask"                 # ask | auto-edit | plan | yolo
 reasoning = ""               # thinking models: none | low | medium | high (sent as reasoning_effort)
 no_clear = false             # true = don't clear the screen on interactive start
+agent = ""                   # claude | agy | gemini | codex = drive that agent CLI (cloud); "" = local
 allow_commands = ["pytest*", "npm test*", "git status"]  # never asked; "*" = prefix, never matches ; | && > $()
 ```
 
 Environment variables override the file: `OFFPILOT_BASE_URL`, `OFFPILOT_MODEL`, `OFFPILOT_API_KEY`,
-`OFFPILOT_TOOL_MODE`, `OFFPILOT_CONTEXT`, `OFFPILOT_MODE`, `OFFPILOT_REASONING`, `OFFPILOT_NO_CLEAR=1`. Command-line flags override both
+`OFFPILOT_TOOL_MODE`, `OFFPILOT_CONTEXT`, `OFFPILOT_MODE`, `OFFPILOT_REASONING`, `OFFPILOT_NO_CLEAR=1`, `OFFPILOT_AGENT`. Command-line flags override both
 (`offpilot --help`).
 
 ### Servers
@@ -222,7 +248,12 @@ Windows uchun PowerShell'da: `irm https://raw.githubusercontent.com/muhammadamin
 Model fayllarni o'qiydi, qidiradi, o'zgartiradi va buyruqlarni ishga tushiradi. Har bir o'zgarish
 oldin diff ko'rinishida ko'rsatiladi va sizdan ruxsat so'raladi (`y` / `n` / `a` = doim).
 `/mode plan` — faqat o'qish rejimi, `/undo` — oxirgi o'zgarishni bekor qilish, `/help` — barcha
-buyruqlar. Kichik modellar (7B) va kichik kontekst oynasi uchun maxsus moslashtirilgan.
+buyruqlar.
+
+Claude Code, Antigravity (`agy`), Gemini CLI yoki Codex o'rnatilgan va kirilgan bo'lsa, offpilot
+ularni ham boshqara oladi: `offpilot --agent claude` (yoki `agy`, `gemini`, `codex`), sessiya ichida
+`/agent`. API kalit kerak emas, CLI o'z loginidan foydalanadi. Bu bulutli agentlar (`☁`): kod
+o'sha provayderga yuboriladi. Kichik modellar (7B) va kichik kontekst oynasi uchun maxsus moslashtirilgan.
 
 ## License
 

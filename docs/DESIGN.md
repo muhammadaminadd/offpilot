@@ -66,6 +66,32 @@ toolcall.py     native-delta accumulation + text-protocol parser
 tools.py        tool implementations, sandboxing, truncation, undo journal
 permissions.py  modes (ask, auto-edit, plan, yolo) and allow-always rules
 config.py       config file + env vars
+backends.py     agent backends: drive an installed agent CLI (ACP, or Claude Code stream-json)
 ```
 
 Tests run against a fake OpenAI-compatible HTTP server, so CI never needs a real model.
+
+## Agent backends
+
+`--agent claude|agy|gemini|codex` makes offpilot a front-end for an agent CLI that is already
+installed and signed in. offpilot spawns the command and talks to it over stdio; it never reads
+the CLI's tokens, never calls a provider API and needs no API key. The agent runs its own tools;
+offpilot renders its stream (text, thought line, `● tool(...)`, diffs) and answers its permission
+requests with the same approval prompt and rules as for local models (explicit y/n/a, typed-ahead
+keys flushed, `plan` refuses, `yolo` allows, `auto-edit` allows edits).
+
+- **ACP** (Agent Client Protocol, JSON-RPC 2.0 over stdio) for `agy acp`, `gemini --acp` and the
+  `codex-acp` adapter: `initialize` (no fs/terminal capabilities, so the agent uses its own tools),
+  `session/new`, `session/prompt`, `session/update` notifications, `session/request_permission`
+  (mapped to allow_once / allow_always / reject_once), `session/cancel` on Ctrl+C.
+- **Claude Code** has no built-in ACP server and the ACP adapter is an npm package, so offpilot
+  uses `claude -p --input-format stream-json --output-format stream-json --permission-prompt-tool
+  stdio`: partial-message deltas for streaming, `control_request can_use_tool` for approvals,
+  `control_request interrupt` on Ctrl+C.
+
+The child runs in its own process group (Ctrl+C reaches only offpilot, which cancels the turn),
+its stderr is kept for error messages, and it is closed on `/clear`, `/agent` and exit. A cancel
+that does not finish in 5 s kills the child; the next message starts a new conversation.
+
+Privacy: the default stays local. With a cloud agent the header and the prompt show `☁ <agent>`,
+and offpilot says once per session which provider receives the code.

@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Agent backends: `--agent claude|agy|gemini|codex` (config `agent`, `OFFPILOT_AGENT`) drives an
+  installed, signed-in agent CLI (Claude Code, Antigravity, Gemini CLI, Codex via `codex-acp`) with its
+  own login: no API keys. ACP client for agy/gemini/codex, stream-json for Claude Code. The agent's
+  permission requests go through offpilot's approval prompt; Ctrl+C cancels the turn.
+- `/agent` switches backend mid-session (new conversation); `/model` lists local models and the
+  agent CLIs found on PATH.
+- Cloud agents are marked `☁ <agent>` in the header and prompt, with a one-time note per session on
+  where the code goes.
+
 ## [1.0.0] - 2026-12-14
 
 First public release.
