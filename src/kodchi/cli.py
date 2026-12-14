@@ -64,8 +64,26 @@ INIT_PROMPT = (
 )
 
 
+def flush_typed_ahead() -> None:
+    """Drop keys typed before an approval prompt appeared, so they can never answer it."""
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            while msvcrt.kbhit():
+                msvcrt.getwch()
+        else:
+            import termios
+
+            termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
+    except (OSError, ValueError, ImportError):
+        pass  # not a real terminal (tests, pipes): nothing to flush
+
+
 class RichUI:
     """Renders the agent's activity in the terminal."""
+
+    flush = staticmethod(flush_typed_ahead)
 
     def __init__(self, console: Console, interactive: bool, auto_yes: bool = False, oneshot: bool = False):
         self.console = console
@@ -145,6 +163,7 @@ class RichUI:
         question = (f"[bold black on yellow] {what}? [/] [bold green]\\[y]es[/] / [bold red]\\[n]o[/] / "
                     f"[bold cyan]\\[a]lways[/] [dim]({always}, this session) · or type what to do instead[/] › ")
         while True:
+            self.flush()
             try:
                 answer = self.console.input(question).strip()
             except EOFError:

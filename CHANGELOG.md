@@ -18,7 +18,13 @@ All notable changes to this project are documented here. The format follows
 - Your own messages are shown as a block on a muted grey background (plain `›` text with `NO_COLOR`).
 - `/clear` also clears the screen and scrollback and redraws the header.
 
+### Security
+- Keys typed before an approval prompt appeared (e.g. extra Enter presses) could answer it. Pending input
+  is now flushed before every prompt, and only an explicit `y`/`yes`/`a`/`always` approves.
+
 ### Fixed
+- Greetings and small talk ("salom", "nima gap", "hi", …) get a text-only turn: no tools are offered,
+  the reply is in the user's language, and thinking models skip reasoning for it.
 - prompt_toolkit's "terminal doesn't support cursor position requests (CPR)" warning in embedded terminals.
 - A turn that ended with reasoning only (no text, no tool call) silently ended the task; kodchi now
   nudges the model once and then explains.

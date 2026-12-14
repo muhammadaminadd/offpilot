@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import platform
+import re
 from pathlib import Path
 from typing import Protocol
 
@@ -18,6 +19,38 @@ SUMMARY_PREFIX = "Summary of the earlier conversation:\n"
 NUDGE = "(kodchi: your last reply was empty. Continue the task: call a tool, or give your final answer.)"
 PARSE_NUDGE = ("(kodchi: the model server could not parse your last reply and dropped it. Reply again; to "
                "mention tool-call tags in prose, write tool_call without angle brackets.)")
+
+
+# Small talk gets a text-only turn: no tools are offered, so a small model cannot "helpfully" start
+# exploring the project. Short yes/no words are left out on purpose: they may answer the model.
+SMALL_TALK = {
+    "Uzbek (Latin script)": {
+        "salom", "assalomu alaykum", "assalom", "salom alaykum", "nima gap", "nima gaplar", "qalaysan",
+        "qalesan", "qalaysiz", "yaxshimisiz", "yaxshimisan", "ishlar qalay", "yaxshi", "rahmat",
+        "katta rahmat", "xayr", "hayr", "kim san", "kimsan", "sen kimsan", "siz kimsiz"},
+    "English": {
+        "hi", "hello", "hey", "yo", "sup", "whats up", "how are you", "how r u", "good morning",
+        "good evening", "good night", "thanks", "thank you", "bye", "who are you"},
+    "Russian": {"привет", "здравствуйте", "как дела", "спасибо", "пока", "кто ты"},
+}
+_PHRASES = sorted(((p.split(), lang) for lang, ps in SMALL_TALK.items() for p in ps), key=lambda x: -len(x[0]))
+
+
+def small_talk_language(text: str) -> str | None:
+    """Return the language if the message is only greetings/thanks (e.g. "salom, nima gap?")."""
+    words = re.sub(r"[^\w\s]", " ", text.lower().replace("'", "").replace("’", "")).split()
+    if not words or len(words) > 6:
+        return None
+    lang, i = None, 0
+    while i < len(words):
+        for phrase, phrase_lang in _PHRASES:
+            if words[i:i + len(phrase)] == phrase:
+                lang = lang or phrase_lang
+                i += len(phrase)
+                break
+        else:
+            return None
+    return lang
 
 
 class UI(Protocol):
@@ -63,6 +96,8 @@ class Agent:
         self.native: bool | None = None if cfg.tool_mode == "auto" else cfg.tool_mode == "native"
         self.context_tokens = cfg.context_tokens
         self._checked_server_ctx = False
+        self.small_talk: str | None = None
+        self.thinking_model = False  # set once the server streams reasoning
         self.messages: list[dict] = [{"role": "system", "content": self.system_prompt()}]
 
     # ---- prompt ------------------------------------------------------------
@@ -104,6 +139,7 @@ class Agent:
     # ---- turn loop ---------------------------------------------------------
     def run(self, user_text: str) -> str:
         self.messages.append({"role": "user", "content": user_text})
+        self.small_talk = small_talk_language(user_text)
         seen: dict[str, int] = {}
         empty = server_parse_errors = 0
         try:
@@ -157,7 +193,7 @@ class Agent:
             raise
 
     def generate(self) -> tuple[str, list[ToolCall]]:
-        tools = openai_tools() if not self.text_mode else None
+        tools = openai_tools() if not self.text_mode and not self.small_talk else None
         try:
             text, acc = self._stream(tools)
         except client.ToolsUnsupported:
@@ -172,11 +208,20 @@ class Agent:
                 self.native = True
         else:
             calls, clean = parse_text(clean, TOOL_NAMES)
+            if self.small_talk:
+                calls = []  # chit-chat never runs tools, even ones the model printed
         self.ui.end_stream(clean)
         if self.last_finish == "length" and not calls:
             self.ui.notice("the reply was cut off by the server's token limit (finish_reason=length)")
         self._check_server_context()
         return clean if not self.text_mode else strip_think(text), calls
+
+    def _request_messages(self) -> list[dict]:
+        if not self.small_talk:
+            return self.messages
+        hint = (f"The user is making small talk in {self.small_talk}. Reply with one short friendly sentence "
+                f"in {self.small_talk}, offer help with their code, and call no tools.")
+        return [*self.messages, {"role": "system", "content": hint}]
 
     def _stream(self, tools):
         text, acc = "", {}
@@ -184,13 +229,15 @@ class Agent:
         self.ui.begin_stream()
         try:
             for kind, value in client.stream_chat(
-                self.cfg.base_url, self.cfg.api_key, self.cfg.model, self.messages, tools,
-                self.cfg.temperature, self.cfg.request_timeout, self.cfg.reasoning,
+                self.cfg.base_url, self.cfg.api_key, self.cfg.model, self._request_messages(), tools,
+                self.cfg.temperature, self.cfg.request_timeout,
+                "none" if self.small_talk and self.thinking_model else self.cfg.reasoning,
             ):
                 if kind == "text":
                     text += value
                     self.ui.on_text(value)
                 elif kind == "reasoning":
+                    self.thinking_model = True
                     self.ui.on_reasoning(value)
                 elif kind == "tool_calls":
                     merge_deltas(acc, value)

@@ -50,3 +50,41 @@ def test_user_message_without_colour(monkeypatch):
     console = Console(file=io.StringIO(), width=40, force_terminal=True)
     show_user_message(console, "salom")
     assert "48;" not in console.file.getvalue() and "› salom" in console.file.getvalue()
+
+
+class TypeAhead:
+    """Fake terminal input: a buffer of typed lines that flush() empties, like tcflush."""
+
+    def __init__(self, ui, console, typed):
+        self.buffer = list(typed)
+        console.input = self.read
+        ui.flush = self.buffer.clear
+        self.prompts = 0
+
+    def read(self, prompt=""):
+        self.prompts += 1
+        if not self.buffer:
+            raise EOFError  # nothing left: the user did not answer
+        return self.buffer.pop(0)
+
+
+def test_typed_ahead_keys_never_answer_a_prompt():
+    ui, console = make_ui([])
+    TypeAhead(ui, console, ["y", "", "", ""])  # "y\n\n\n" typed while the model was working
+    answers = [ui.confirm(ToolCall("run", {"command": f"cmd{i}"}), None) for i in range(4)]
+    assert answers == ["n", "n", "n", "n"]  # flushed before every prompt: nothing approved
+
+
+def test_stray_newlines_then_explicit_yes_approves_only_once():
+    ui, console = make_ui([])
+    ta = TypeAhead(ui, console, [])
+    ui.flush = lambda: None  # keys typed after the prompt appeared are real answers
+    ta.buffer[:] = ["", "", "y", ""]
+    assert ui.confirm(ToolCall("run", {"command": "a"}), None) == "y"
+    assert ui.confirm(ToolCall("run", {"command": "b"}), None) == "n"  # only "" left, then EOF
+
+
+def test_eof_never_approves():
+    ui, console = make_ui([])
+    TypeAhead(ui, console, [])
+    assert ui.confirm(ToolCall("write_file", {"path": "x"}), None) == "n"

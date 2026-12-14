@@ -270,3 +270,39 @@ def test_server_parse_error_is_retried_once(fake_model, tmp_path):
     fake_model.script({"status": 500, "error": "boom"})
     with pytest.raises(Exception, match="boom"):
         agent.run("other error")
+
+
+@pytest.mark.parametrize("text, lang", [
+    ("salom", "Uzbek (Latin script)"), ("Nima gap?", "Uzbek (Latin script)"), ("qalaysan", "Uzbek (Latin script)"),
+    ("Salom, qalesan!", "Uzbek (Latin script)"), ("hi", "English"), ("what's up", "English"), ("привет", "Russian"),
+    ("salom calc.py ni tuzat", None), ("fix the bug", None), ("ha", None), ("yo'q", None),
+    ("testlar o'tadimi?", None), ("", None),
+])
+def test_small_talk_detection(text, lang):
+    from kodchi.agent import small_talk_language
+    assert small_talk_language(text) == lang
+
+
+def test_small_talk_turn_offers_no_tools(fake_model, tmp_path):
+    fake_model.script(
+        {"text": 'Salom! <tool_call>{"name": "list_files", "arguments": {}}</tool_call>'},
+        {"tool_calls": [("list_files", {})]}, {"text": "There is nothing."},
+    )
+    agent, _ = make_agent(fake_model, tmp_path)
+    assert agent.run("nima gap") == "Salom!"  # a printed call is ignored too
+    req = fake_model.requests[0]
+    assert "tools" not in req and "Uzbek" in req["messages"][-1]["content"]
+    assert agent.messages[-2:] == [{"role": "user", "content": "nima gap"},
+                                   {"role": "assistant", "content": "Salom!"}]  # hint not stored
+    agent.run("list the files")
+    assert "tools" in fake_model.requests[1]
+
+
+def test_small_talk_skips_reasoning_only_on_thinking_models(fake_model, tmp_path):
+    fake_model.script({"text": "Hi!"}, {"reasoning": "hmm", "text": "ok"}, {"text": "Hey!"})
+    agent, _ = make_agent(fake_model, tmp_path)
+    agent.run("hi")
+    assert "reasoning_effort" not in fake_model.requests[0]  # unknown server: send nothing extra
+    agent.run("what is in this folder")  # server reveals it is a thinking model
+    agent.run("thanks")
+    assert fake_model.requests[2]["reasoning_effort"] == "none"
