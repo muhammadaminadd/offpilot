@@ -95,6 +95,7 @@ kodchi -p "explain src/main.py"     # one task, answer on stdout (good for scrip
 git diff | kodchi -p -              # prompt from stdin
 kodchi --list-models
 kodchi --mode plan                  # read-only: the model can look but not touch
+kodchi --think none                 # thinking models (qwen3.5, gpt-oss…): skip reasoning, 2× faster
 ```
 
 | Slash command | |
@@ -148,11 +149,12 @@ max_steps = 30               # tool calls per message
 shell_timeout = 120          # seconds
 max_tool_output = 8000       # characters of one tool result the model sees
 mode = "ask"                 # ask | auto-edit | plan | yolo
+reasoning = ""               # thinking models: none | low | medium | high (sent as reasoning_effort)
 allow_commands = ["pytest*", "npm test*", "git status"]  # never asked; "*" = prefix, never matches ; | && > $()
 ```
 
 Environment variables override the file: `KODCHI_BASE_URL`, `KODCHI_MODEL`, `KODCHI_API_KEY`,
-`KODCHI_TOOL_MODE`, `KODCHI_CONTEXT`, `KODCHI_MODE`. Command-line flags override both
+`KODCHI_TOOL_MODE`, `KODCHI_CONTEXT`, `KODCHI_MODE`, `KODCHI_REASONING`. Command-line flags override both
 (`kodchi --help`).
 
 ### Servers
@@ -167,7 +169,15 @@ Environment variables override the file: `KODCHI_BASE_URL`, `KODCHI_MODEL`, `KOD
 ### Models that work well
 
 Coding models with tool-call training do best: `qwen2.5-coder` (7B/14B/32B), `qwen3-coder`,
-`qwen3`, `devstral`, `gpt-oss`. Tiny models (≤3B) can answer questions about code but often
+`qwen3`, `qwen3.5`, `devstral`, `gpt-oss`. Tested end to end: `qwen3.5:9b` on Ollama 0.40 (M4 Pro)
+fixes a bug, writes pytest tests and runs them in 9–20 s, with native and text tool protocols.
+
+Thinking models stream their reasoning separately; kodchi shows it dimmed while it waits and never
+sends it back to the model. A reply that is only reasoning gets one nudge before kodchi gives up.
+
+Known issue: Ollama aborts a reply (HTTP 500 "EOF") when a Qwen model writes its own tool-call tag
+in plain text, e.g. while explaining a parser. kodchi escapes the tag in everything it sends, retries
+once, then shows the partial answer with a note. Tiny models (≤3B) can answer questions about code but often
 loop when editing; try `--mode plan` with them.
 
 ## Development

@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `reasoning` config / `--think none|low|medium|high` (sent as `reasoning_effort`); reasoning of thinking
+  models is shown dimmed in the TUI and never sent back to the model.
+
+### Fixed
+- A turn that ended with reasoning only (no text, no tool call) silently ended the task; kodchi now
+  nudges the model once and then explains.
+- Ollama + Qwen 3.5 returned HTTP 500 "EOF" whenever `<tool_call` appeared in a message (file contents,
+  the text-protocol prompt); it is now escaped, the text protocol uses `<tool>`, and a reply the server
+  cannot parse is retried once and then shown partially.
+- In `-p` mode a refused command told the model to "rerun with --yes", so it retried `pytest --yes`;
+  the refusal now tells it not to retry.
+- The context budget now follows Ollama's real window in both directions.
+
 ## [0.1.0] - 2026-12-14
 
 ### Added
