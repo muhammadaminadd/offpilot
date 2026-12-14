@@ -105,7 +105,7 @@ kodchi --think none                 # thinking models (qwen3.5, gpt-oss…): ski
 | `/undo` | revert the last file change |
 | `/diff` | show `git diff` |
 | `/compact` | summarise history to free context |
-| `/clear` | new conversation |
+| `/clear` | new conversation, clears the screen |
 | `/tokens` | context usage |
 | `/init` | have the model write an `AGENTS.md` for the project |
 | `/help`, `/exit` | |

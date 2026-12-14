@@ -15,6 +15,8 @@ All notable changes to this project are documented here. The format follows
   the user's language and says what it is about to do before a tool call.
 - Approval prompt is highlighted with `[y]es / [n]o / [a]lways`; Enter alone no longer approves.
 - When a reply is only a tool call, the model's last thought is shown dimmed.
+- Your own messages are shown as a block on a muted grey background (plain `›` text with `NO_COLOR`).
+- `/clear` also clears the screen and scrollback and redraws the header.
 
 ### Fixed
 - prompt_toolkit's "terminal doesn't support cursor position requests (CPR)" warning in embedded terminals.

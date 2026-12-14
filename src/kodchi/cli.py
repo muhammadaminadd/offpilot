@@ -10,6 +10,7 @@ from pathlib import Path
 from rich.console import Console, Group
 from rich.live import Live
 from rich.markdown import Markdown
+from rich.padding import Padding
 from rich.panel import Panel
 from rich.spinner import Spinner
 from rich.syntax import Syntax
@@ -32,7 +33,7 @@ HELP = """\
 | `/undo` | revert the last file change kodchi made |
 | `/diff` | `git diff` of the working tree |
 | `/compact` | summarise the conversation to free context |
-| `/clear` | start a fresh conversation |
+| `/clear` | start a fresh conversation and clear the screen |
 | `/tokens` | context window usage |
 | `/init` | ask the model to write an `AGENTS.md` for this project |
 | `/exit` | quit (also Ctrl+D) |
@@ -252,6 +253,36 @@ def pick_model(models: list[str], console: Console) -> str:
 
 # ---------------------------------------------------------------- REPL
 
+# Light text on mid-dark grey: ~9:1 contrast, readable on both dark and light terminal themes.
+USER_STYLE = "#eeeeee on #3a3a3a"
+
+
+def header(console: Console, agent: Agent) -> None:
+    cfg, root = agent.cfg, agent.ws.root
+    instr = load_instructions(root).split(":", 1)[0].replace("Project instructions from ", "")
+    console.print(Panel.fit(
+        f"[bold]kodchi[/] {__version__} · [cyan]{cfg.model}[/] @ {cfg.base_url}\n"
+        f"[dim]{root}{'  ·  ' + instr + ' loaded' if instr else ''}  ·  mode {agent.perms.mode}  ·  "
+        f"tools {cfg.tool_mode}  ·  /help[/]", border_style="cyan"))
+
+
+def clear_screen(console: Console) -> None:
+    console.clear()
+    if console.is_terminal:
+        console.file.write("\x1b[3J")  # scrollback too (xterm, iTerm2, VS Code, most terminals)
+        console.file.flush()
+
+
+def show_user_message(console: Console, text: str) -> None:
+    """Echo what the user typed as its own block, so it stands apart from the model's output."""
+    lines = text.splitlines() or [""]
+    body = Text("\n".join(("› " if i == 0 else "  ") + ln for i, ln in enumerate(lines)))
+    if console.no_color or console.color_system is None:
+        body.stylize("bold")
+        console.print(body)
+    else:
+        console.print(Padding(body, (0, 1), style=USER_STYLE, expand=True))
+
 def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
     import os
 
@@ -285,7 +316,8 @@ def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
     hist = config.config_dir() / "history"
     hist.parent.mkdir(parents=True, exist_ok=True)
     session = PromptSession(history=FileHistory(str(hist)), key_bindings=kb, multiline=True,
-                            completer=WordCompleter(commands, sentence=True), bottom_toolbar=toolbar)
+                            completer=WordCompleter(commands, sentence=True), bottom_toolbar=toolbar,
+                            erase_when_done=True)  # the typed text is re-drawn by show_user_message
     while True:
         try:
             line = session.prompt("› ").strip()
@@ -295,6 +327,7 @@ def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
             return
         if not line:
             continue
+        show_user_message(console, line)
         if line.startswith("/"):
             action = slash(line, agent, console, models)
             if action == "exit":
@@ -326,6 +359,8 @@ def slash(line: str, agent: Agent, console: Console, models: list[str]) -> str |
         console.print(Markdown(HELP))
     elif cmd == "/clear":
         agent.reset()
+        clear_screen(console)
+        header(console, agent)
         console.print("[dim]conversation cleared[/]")
     elif cmd == "/compact":
         if not agent.compact():
@@ -427,10 +462,6 @@ def main(argv: list[str] | None = None) -> None:
         out.print(Markdown(answer) if out.is_terminal else answer, markup=False)
         return
 
-    instr = load_instructions(root).split(":", 1)[0].replace("Project instructions from ", "")
-    console.print(Panel.fit(
-        f"[bold]kodchi[/] {__version__} · [cyan]{cfg.model}[/] @ {cfg.base_url}\n"
-        f"[dim]{root}{'  ·  ' + instr + ' loaded' if instr else ''}  ·  mode {perms.mode}  ·  "
-        f"tools {cfg.tool_mode}  ·  /help[/]", border_style="cyan"))
+    header(console, agent)
     repl(agent, ui, console, models)
     console.print("[dim]bye[/]")
