@@ -33,6 +33,7 @@ class Config:
     request_timeout: int = 600  # seconds for one model reply
     reasoning: str = ""  # thinking models: none | low | medium | high; empty = server default
     no_clear: bool = False  # interactive start: keep the screen instead of clearing it
+    agent: str = ""  # empty = local model; claude | agy | gemini | codex = drive that installed agent CLI
 
     def endpoint_is_local(self) -> bool:
         from urllib.parse import urlparse
@@ -50,6 +51,7 @@ ENV = {
     "mode": "OFFPILOT_MODE",
     "reasoning": "OFFPILOT_REASONING",
     "no_clear": "OFFPILOT_NO_CLEAR",
+    "agent": "OFFPILOT_AGENT",
 }
 
 
@@ -86,6 +88,10 @@ def _apply(cfg: Config, data: dict, source: str) -> None:
         raise SystemExit(f"offpilot: tool_mode must be auto, native or text (got {cfg.tool_mode!r})")
     if cfg.reasoning not in ("", "none", "low", "medium", "high"):
         raise SystemExit(f"offpilot: reasoning must be none, low, medium or high (got {cfg.reasoning!r})")
+    if cfg.agent not in ("", "local", "claude", "agy", "gemini", "codex"):
+        raise SystemExit(f"offpilot: agent must be claude, agy, gemini, codex or local (got {cfg.agent!r})")
+    if cfg.agent == "local":
+        cfg.agent = ""
     if cfg.mode not in ("ask", "auto-edit", "plan", "yolo"):
         raise SystemExit(f"offpilot: mode must be ask, auto-edit, plan or yolo (got {cfg.mode!r})")
 

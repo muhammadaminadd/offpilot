@@ -18,7 +18,7 @@ from rich.spinner import Spinner
 from rich.syntax import Syntax
 from rich.text import Text
 
-from . import __version__, client, config
+from . import __version__, backends, client, config
 from .agent import Agent, load_instructions
 from .permissions import MODES, Permissions
 from .toolcall import ToolCall
@@ -30,7 +30,8 @@ HELP = """\
 | command | what it does |
 |---|---|
 | `/help` | this help |
-| `/model [name]` | list local models or switch model (saved as default) |
+| `/model [name]` | list local models and agent CLIs, or switch (saved as default) |
+| `/agent [name\\|local]` | drive an installed agent CLI (claude, agy, gemini, codex) or go back to local |
 | `/mode [ask\\|auto-edit\\|plan\\|yolo]` | permission mode (Shift+Tab cycles) |
 | `/undo` | revert the last file change offpilot made |
 | `/diff` | `git diff` of the working tree |
@@ -266,11 +267,15 @@ def _default_model(models: list[str]) -> str:
     return next((m for m in models if "coder" in m.lower()), models[0])
 
 
-def pick_model(models: list[str], console: Console) -> str:
-    default = _default_model(models)
+def pick_model(models: list[str], console: Console, agents: list[str] = ()) -> str:
+    """Pick a local model, or (when agents are given) an agent CLI, returned as 'agent:<key>'."""
+    default = _default_model(models) if models else f"agent:{agents[0]}"
+    models = [*models, *(f"agent:{k}" for k in agents)]
     for i, m in enumerate(models, 1):
         # Text, not markup: model names are server data, and auto-highlight would colour the "5" in "3.5".
-        console.print(Text.assemble((f"  {i:>2} ", "cyan"), m, ("  (default)", "dim") if m == default else ""))
+        name = Text.assemble(m[6:], (f"  ☁ {backends.AGENT_CLIS[m[6:]].label}", "dim")) if m.startswith(
+            "agent:") else Text(m)
+        console.print(Text.assemble((f"  {i:>2} ", "cyan"), name, ("  (default)", "dim") if m == default else ""))
     while True:
         try:
             raw = console.input("Pick a model number (Enter = default): ").strip()
@@ -367,14 +372,16 @@ def header(console: Console, agent: Agent) -> None:
     cfg, root = agent.cfg, agent.ws.root
     instr = load_instructions(root).split(":", 1)[0].replace("Project instructions from ", "")
     url = cfg.base_url.removeprefix("http://")
+    spec = getattr(agent, "spec", None)
     logo = console.width >= LOGO_COLS + 36  # too narrow: text only
     width = max(10, console.width - LOGO_COLS * logo)
     lines = [
         Text(f"offpilot {__version__}", "bold #818cf8"),
-        Text.assemble((cfg.model, "cyan"), (f" · {url}", "dim")),
+        Text.assemble((f"☁ {spec.label}", "bold yellow"), (f" · {spec.provider}, via `{spec.argv[0]}`", "dim"))
+        if spec else Text.assemble((cfg.model, "cyan"), (f" · {url}", "dim")),
         Text(short_path(root, width), "dim"),
         Text(" · ".join([instr + " loaded"] * bool(instr) + [
-            f"mode {agent.perms.mode}", f"tools {cfg.tool_mode}", "/help"]), "dim"),
+            f"mode {agent.perms.mode}", *[f"tools {cfg.tool_mode}"] * (not spec), "/help"]), "dim"),
     ]
     if logo:
         top = (len(LOGO) - len(lines)) // 2
@@ -425,7 +432,8 @@ def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
     from prompt_toolkit.history import FileHistory
     from prompt_toolkit.key_binding import KeyBindings
 
-    commands = ["/help", "/model", "/mode", "/undo", "/diff", "/compact", "/clear", "/tokens", "/init", "/exit"]
+    commands = ["/help", "/model", "/agent", "/mode", "/undo", "/diff", "/compact", "/clear", "/tokens", "/init",
+                "/exit"]
     kb = KeyBindings()
 
     @kb.add("enter")
@@ -445,7 +453,8 @@ def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
     mode_style = {"ask": "ansibrightblack", "auto-edit": "ansiyellow", "plan": "ansicyan", "yolo": "ansired bold"}
 
     def prompt_message():
-        return [(mode_style[agent.perms.mode], f"{agent.perms.mode} "), ("", "› ")]
+        cloud = [("ansiyellow", f"☁ {agent.spec.key} ")] if getattr(agent, "backend", False) else []
+        return [*cloud, (mode_style[agent.perms.mode], f"{agent.perms.mode} "), ("", "› ")]
 
     hist = config.config_dir() / "history"
     hist.parent.mkdir(parents=True, exist_ok=True)
@@ -466,6 +475,9 @@ def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
             action = slash(line, agent, console, models)
             if action == "exit":
                 return
+            if action and action.startswith("agent:"):
+                agent = switch_agent(agent, action[6:], ui, console, models)
+                continue
             if action == "init":
                 run_turn(agent, ui, console, INIT_PROMPT)
             continue
@@ -487,8 +499,22 @@ def run_turn(agent: Agent, ui: RichUI, console: Console, text: str) -> str | Non
 def slash(line: str, agent: Agent, console: Console, models: list[str]) -> str | None:
     cmd, _, arg = line.partition(" ")
     arg = arg.strip()
+    backend = getattr(agent, "backend", False)
     if cmd in ("/exit", "/quit", "/q"):
         return "exit"
+    if backend and cmd in ("/undo", "/compact", "/tokens"):
+        console.print(f"[dim]{cmd} is for local models; {agent.spec.label} keeps its own history "
+                      "(git restores files)[/]")
+        return None
+    if cmd == "/agent":
+        found = backends.detect()
+        if arg:
+            return f"agent:{arg}"
+        if not found:
+            console.print("[dim]no agent CLI found on PATH (claude, agy, gemini, codex-acp)[/]")
+            return None
+        choice = pick_model(["local"], console, found)
+        return "agent:" + (choice[6:] if choice.startswith("agent:") else "local")
     if cmd == "/help":
         console.print(Markdown(HELP))
     elif cmd == "/clear":
@@ -520,12 +546,22 @@ def slash(line: str, agent: Agent, console: Console, models: list[str]) -> str |
             console.print(f"mode: [bold]{agent.perms.mode}[/]")
     elif cmd == "/model":
         try:
-            models[:] = client.list_models(agent.cfg.base_url, agent.cfg.api_key) or models
+            if agent.cfg.base_url or not backend:
+                models[:] = client.list_models(agent.cfg.base_url, agent.cfg.api_key) or models
         except client.ModelError as e:
             console.print(f"[red]{e}[/]")
-        choice = arg if arg in models else pick_model(models, console) if not arg else None
+        found = backends.detect()
+        if arg in found:
+            return f"agent:{arg}"
+        choice = arg if arg in models else pick_model(models, console, found) if not arg else None
+        if choice and choice.startswith("agent:"):
+            return choice
         if choice is None:
             console.print(f"[red]unknown model {arg!r}[/]")
+        elif backend:
+            agent.cfg.model = choice
+            config.save_choice("model", choice)
+            return "agent:local"
         else:
             agent.cfg.model = choice
             path = config.save_choice("model", choice)
@@ -537,12 +573,57 @@ def slash(line: str, agent: Agent, console: Console, models: list[str]) -> str |
     return None
 
 
+# ---------------------------------------------------------------- agent CLIs
+
+_WARNED: set[str] = set()
+
+
+def cloud_note(console: Console, agent) -> None:
+    """Once per session per agent: say where the code goes."""
+    spec = getattr(agent, "spec", None)
+    if spec and spec.key not in _WARNED:
+        _WARNED.add(spec.key)
+        console.print(f"[yellow]☁ {spec.label}: your prompts and the code it reads are sent to {spec.provider}, "
+                      f"under your own {spec.label} sign-in. offpilot itself stays local (/agent local).[/]")
+
+
+def switch_agent(agent, key: str, ui: RichUI, console: Console, models: list[str]):
+    """/agent and /model: a new conversation with another backend. Returns the agent now in use."""
+    cfg, ws, perms = agent.cfg, agent.ws, agent.perms
+    if key == "local":
+        if not models:
+            try:
+                models[:] = connect(cfg, console, interactive=True)
+            except SystemExit:
+                return agent
+        new = Agent(cfg, ws, perms, ui)
+    elif key not in backends.AGENT_CLIS:
+        console.print(f"[red]unknown agent {key!r}[/]: {', '.join(backends.AGENT_CLIS)} or local")
+        return agent
+    elif key not in backends.detect():
+        console.print(f"[red]`{backends.AGENT_CLIS[key].argv[0]}` is not on PATH.[/] Install "
+                      f"{backends.AGENT_CLIS[key].label} and sign in first.")
+        return agent
+    else:
+        new = backends.make_agent(key, cfg, ws, perms, ui)
+    if getattr(agent, "backend", False):
+        agent.close()
+    cfg.agent = "" if key == "local" else key
+    path = config.save_choice("agent", cfg.agent)
+    header(console, new)
+    console.print(f"[dim]new conversation · saved to {path}[/]")
+    cloud_note(console, new)
+    return new
+
+
 # ---------------------------------------------------------------- main
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="offpilot", description="A terminal coding agent for local LLMs.")
     p.add_argument("-p", "--prompt", help="run one task non-interactively and print the answer ('-' = stdin)")
     p.add_argument("-m", "--model", help="model name (see --list-models)")
+    p.add_argument("--agent", choices=[*backends.AGENT_CLIS, "local"],
+                   help="drive an installed, signed-in agent CLI instead of a local model (cloud)")
     p.add_argument("--base-url", help="OpenAI-compatible endpoint, e.g. http://localhost:11434/v1")
     p.add_argument("--mode", choices=MODES, help="permission mode (default: ask)")
     p.add_argument("-y", "--yes", action="store_true", help="approve every write and command (careful)")
@@ -562,7 +643,7 @@ def main(argv: list[str] | None = None) -> None:
     cfg = config.load()
     for key, val in (("model", args.model), ("base_url", args.base_url), ("mode", args.mode),
                      ("tool_mode", args.tools), ("context_tokens", args.context),
-                     ("reasoning", args.think)):
+                     ("reasoning", args.think), ("agent", args.agent)):
         if val:
             setattr(cfg, key, val)
     root = (args.cwd or Path.cwd()).resolve()
@@ -581,20 +662,32 @@ def main(argv: list[str] | None = None) -> None:
         os.environ.pop("LINES", None)
     console = Console(file=TrimmedFile(sys.stderr if oneshot else sys.stdout))
 
-    models = connect(cfg, console, interactive and not oneshot and not args.list_models)
+    if cfg.agent == "local":
+        cfg.agent = ""
+    if cfg.agent and not args.list_models:
+        spec = backends.AGENT_CLIS[cfg.agent]
+        if cfg.agent not in backends.detect():
+            console.print(f"[red]`{spec.argv[0]}` was not found on PATH.[/] offpilot drives an installed, "
+                          f"signed-in {spec.label}; install it, {spec.login}, then try again "
+                          "(or run offpilot --agent local).")
+            raise SystemExit(1)
+        models: list[str] = []
+    else:
+        models = connect(cfg, console, interactive and not oneshot and not args.list_models)
     if args.list_models:
         for m in models:
             print(m)
         return
-    if not cfg.endpoint_is_local():
+    if not cfg.agent and not cfg.endpoint_is_local():
         console.print(f"[yellow]note: {cfg.base_url} is not on this machine; your code is sent there.[/]")
 
     ws = Workspace(root, cfg.shell_timeout, cfg.max_tool_output)
     perms = Permissions(cfg.mode, cfg.allow_commands)
     ui = RichUI(console, interactive=interactive, auto_yes=args.yes, oneshot=oneshot)
-    agent = Agent(cfg, ws, perms, ui)
+    agent = backends.make_agent(cfg.agent, cfg, ws, perms, ui) if cfg.agent else Agent(cfg, ws, perms, ui)
 
     if oneshot:
+        cloud_note(console, agent)
         answer = run_turn(agent, ui, console, prompt.strip())
         if answer is None:
             raise SystemExit(1)
@@ -603,5 +696,6 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     start_screen(console, agent, clear=interactive and not (args.no_clear or cfg.no_clear))
+    cloud_note(console, agent)
     repl(agent, ui, console, models)
     console.print("[dim]bye[/]")
