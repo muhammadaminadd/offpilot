@@ -108,6 +108,11 @@ class RichUI:
     def end_stream(self, text):
         self.stop()
         if not text:
+            # tool call with no words: keep the model's last thought visible so the user knows why
+            thought = " ".join(self.reasoning.split())
+            if thought and not self.oneshot:
+                self.console.print(Text("💭 " + (thought if len(thought) <= 160 else "…" + thought[-159:]),
+                                        style="dim italic"))
             return
         if self.oneshot:
             self.pending = text
@@ -135,19 +140,22 @@ class RichUI:
                     "kodchi --yes or allow_commands). Do not retry or change the command; finish the "
                     "task without it and say what the user should run.")
         what = "Apply this change" if change is not None else "Run this command"
-        always = "all edits this session" if change is not None else "this exact command this session"
-        try:
-            answer = self.console.input(
-                f"[bold yellow]{what}?[/] [bold]y[/]es / [bold]n[/]o / [bold]a[/]lways ({always}) / "
-                "or type what to do instead: ").strip()
-        except EOFError:
-            return "n"
+        always = "all edits" if change is not None else "this command"
+        question = (f"[bold black on yellow] {what}? [/] [bold green]\\[y]es[/] / [bold red]\\[n]o[/] / "
+                    f"[bold cyan]\\[a]lways[/] [dim]({always}, this session) · or type what to do instead[/] › ")
+        while True:
+            try:
+                answer = self.console.input(question).strip()
+            except EOFError:
+                return "n"
+            if answer:  # Enter alone does nothing: an approval must be explicit
+                break
         low = answer.lower()
-        if low in ("y", "yes", ""):
+        if low in ("y", "yes", "ha", "h"):
             return "y"
-        if low in ("a", "always"):
+        if low in ("a", "always", "doim"):
             return "a"
-        if low in ("n", "no"):
+        if low in ("n", "no", "yo'q", "yoq"):
             return "n"
         return "n:" + answer
 
@@ -245,6 +253,10 @@ def pick_model(models: list[str], console: Console) -> str:
 # ---------------------------------------------------------------- REPL
 
 def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
+    import os
+
+    # Some embedded terminals never answer cursor-position requests; prompt_toolkit then prints a warning.
+    os.environ.setdefault("PROMPT_TOOLKIT_NO_CPR", "1")
     from prompt_toolkit import PromptSession
     from prompt_toolkit.completion import WordCompleter
     from prompt_toolkit.history import FileHistory
