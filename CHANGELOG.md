@@ -15,7 +15,7 @@ All notable changes to this project are documented here. The format follows
   agent CLIs found on PATH.
 
 - Text meant to be copied (translations, messages, prompts, commands) is asked for in `<copy>` tags and
-  shown as plain text with no markdown, indent or hard wraps, so a terminal selection copies it exactly.
+  shown as plain text in a frame; the block is copied to the clipboard automatically (`✓ copied`).
 - If Ollama is installed but not running, offpilot starts `ollama serve` in the background (log in
   the config dir) instead of stopping with "no server found".
 

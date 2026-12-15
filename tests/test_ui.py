@@ -185,7 +185,7 @@ def test_copy_block_is_plain_text():
     long = "A new model needs **lat**, long and radius values for every admin location"
     cli.render_answer(console, f"Here it is:\n<copy>\n{long}\n</copy>\nDone.")
     out = console.file.getvalue()
-    assert long in out  # not wrapped, markdown not rendered
+    assert "**lat**" in out  # markdown not rendered inside the block
     assert "<copy>" not in out and "Here it is:" in out and "Done." in out
 
 
@@ -198,3 +198,16 @@ def test_start_ollama_needs_the_binary(monkeypatch):
     monkeypatch.setattr(cli.shutil, "which", lambda name: None)
     monkeypatch.setattr(cli.subprocess, "Popen", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
     assert cli.start_ollama(Console(file=io.StringIO())) == []
+
+
+def test_copy_block_goes_to_clipboard(monkeypatch):
+    import io
+
+    from rich.console import Console
+
+    from offpilot import cli
+    copied = []
+    monkeypatch.setattr(cli, "copy_to_clipboard", lambda text, console: copied.append(text))
+    console = Console(file=io.StringIO(), width=40, color_system=None)
+    cli.render_answer(console, "<copy>one</copy> and <copy>\ntwo\n</copy>", copy=True)
+    assert copied == ["two"] and console.file.getvalue().count("✓ copied") == 1

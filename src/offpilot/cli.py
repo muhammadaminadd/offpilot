@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import difflib
 import os
 import re
@@ -143,7 +144,7 @@ class RichUI:
         if self.oneshot:
             self.pending = text
         else:
-            render_answer(self.console, text)
+            render_answer(self.console, text, copy=self.interactive)
 
     def _show_thought(self):
         if self.thought:
@@ -355,16 +356,33 @@ class Markdown(RichMarkdown):
 COPY_TAG = re.compile(r"<copy>\n?(.*?)\n?</copy>", re.S)
 
 
-def render_answer(console: Console, text: str, style: str = "") -> None:
-    """Markdown, except <copy> blocks: printed as plain text with no indent or hard wraps, so a
-    terminal selection copies exactly what the model wrote."""
+def copy_to_clipboard(text: str, console: Console) -> None:
+    """Copy via the OS clipboard tool; fall back to OSC 52 (works over SSH in most terminals)."""
+    tools = [["pbcopy"], ["clip"], ["wl-copy"], ["xclip", "-selection", "clipboard"], ["xsel", "-b", "-i"]]
+    for cmd in tools:
+        if shutil.which(cmd[0]):
+            data = text.encode("utf-16le" if cmd[0] == "clip" else "utf-8")
+            if subprocess.run(cmd, input=data, capture_output=True).returncode == 0:
+                return
+    console.file.write(f"\x1b]52;c;{base64.b64encode(text.encode()).decode()}\a")
+    console.file.flush()
+
+
+def render_answer(console: Console, text: str, style: str = "", copy: bool = False) -> None:
+    """Markdown, except <copy> blocks: plain text in a frame. With copy=True the last block goes
+    to the clipboard by itself (a terminal has no buttons), so it is pasted exactly as written."""
     pos = 0
-    for m in COPY_TAG.finditer(text):
+    blocks = list(COPY_TAG.finditer(text))
+    for m in blocks:
         if text[pos:m.start()].strip():
             console.print(Markdown(text[pos:m.start()].strip()), style=style)
         console.print(Text("── copy " + "─" * 12, style="dim cyan"))
-        console.print(Text(m[1]), soft_wrap=True, highlight=False, markup=False)
-        console.print(Text("─" * 20, style="dim cyan"))
+        console.print(Text(m[1]), highlight=False, markup=False)
+        if copy and m is blocks[-1]:
+            copy_to_clipboard(m[1], console)
+            console.print(Text.assemble(("─" * 8, "dim cyan"), (" ✓ copied ", "green"), ("─" * 2, "dim cyan")))
+        else:
+            console.print(Text("─" * 20, style="dim cyan"))
         pos = m.end()
     if text[pos:].strip() or pos == 0:
         console.print(Markdown(text[pos:].strip()), style=style)
