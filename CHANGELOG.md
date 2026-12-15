@@ -15,8 +15,8 @@ All notable changes to this project are documented here. The format follows
   agent CLIs found on PATH.
 
 - Text meant to be copied (translations, messages, prompts, commands) is asked for in `<copy>` tags and
-  shown as a card (plain text on a filled background); it is copied to the clipboard automatically
-  (`✓ copied` in the card's corner).
+  shown as a card (plain text on a filled background). Ctrl+O copies the last card to the clipboard,
+  as the `⧉ copy Ctrl+O` corner of the card says; nothing is copied unless asked.
 - If Ollama is installed but not running, offpilot starts `ollama serve` in the background (log in
   the config dir) instead of stopping with "no server found".
 

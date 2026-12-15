@@ -200,14 +200,13 @@ def test_start_ollama_needs_the_binary(monkeypatch):
     assert cli.start_ollama(Console(file=io.StringIO())) == []
 
 
-def test_copy_block_goes_to_clipboard(monkeypatch):
+def test_copy_card_is_not_copied_until_asked(monkeypatch):
     import io
 
     from rich.console import Console
 
     from offpilot import cli
-    copied = []
-    monkeypatch.setattr(cli, "copy_to_clipboard", lambda text, console: copied.append(text))
+    monkeypatch.setattr(cli, "copy_to_clipboard", lambda *a: (_ for _ in ()).throw(AssertionError))
     console = Console(file=io.StringIO(), width=40, color_system=None)
-    cli.render_answer(console, "<copy>one</copy> and <copy>\ntwo\n</copy>", copy=True)
-    assert copied == ["two"] and console.file.getvalue().count("✓ copied") == 1
+    last = cli.render_answer(console, "<copy>one</copy> and <copy>\ntwo\n</copy>", copy_key=True)
+    assert last == "two" and console.file.getvalue().count("Ctrl+O") == 1

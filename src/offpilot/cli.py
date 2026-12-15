@@ -45,6 +45,8 @@ HELP = """\
 | `/init` | ask the model to write an `AGENTS.md` for this project |
 | `/exit` | quit (also Ctrl+D) |
 
+Ctrl+O copies the last copy card (translations, messages, commands) to the clipboard.
+
 Enter sends · Esc then Enter inserts a newline · Ctrl+C interrupts the model.
 offpilot clears the screen on start; `--no-clear` (or `OFFPILOT_NO_CLEAR=1`) keeps it.
 """
@@ -103,6 +105,7 @@ class RichUI:
         self.reasoning = ""
         self.pending = ""  # oneshot: text shown only if more work follows
         self.thought = ""  # last reasoning of a reply with no words, shown only if a tool call follows
+        self.last_copy = ""  # the last <copy> card, copied on COPY_KEY
 
     # -- streaming --
     def _render(self):
@@ -144,7 +147,7 @@ class RichUI:
         if self.oneshot:
             self.pending = text
         else:
-            render_answer(self.console, text, copy=self.interactive)
+            self.last_copy = render_answer(self.console, text, copy_key=self.interactive) or self.last_copy
 
     def _show_thought(self):
         if self.thought:
@@ -372,10 +375,13 @@ CARD_BG = "on #1e2129"
 CARD_STYLE = "#e6e6e6 " + CARD_BG
 
 
-def copy_card(console: Console, text: str, copied: bool) -> None:
-    """A filled card as wide as its text (not the terminal: reflow-safe), with the copy state in
-    the top-right corner, like a code block in a chat app."""
-    badge = Text.assemble(("✓ copied", "green") if copied else ("⧉ copy", "dim"))
+COPY_KEY = ("c-o", "Ctrl+O")
+
+
+def copy_card(console: Console, text: str, copy_key: bool) -> None:
+    """A filled card as wide as its text (not the terminal: reflow-safe), with the copy key in the
+    top-right corner, like the copy button of a code block in a chat app."""
+    badge = Text.assemble(("⧉ copy ", "#9aa4b2"), (COPY_KEY[1], "bold #c3cad5")) if copy_key else Text("")
     if console.no_color or console.color_system is None:
         console.print(Text.assemble(("── ", "dim"), badge, (" ──", "dim")))
         console.print(Text(text), highlight=False)
@@ -383,7 +389,7 @@ def copy_card(console: Console, text: str, copied: bool) -> None:
         return
     inner = max(10, min(console.width - 4, 100))
     lines = [ln for para in text.split("\n") for ln in (Text(para).wrap(console, inner) or [Text("")])]
-    width = max(max(ln.cell_len for ln in lines), badge.cell_len + 2)
+    width = max(max(ln.cell_len for ln in lines), badge.cell_len)
     pad = "\u00a0"  # NBSP: not trimmed, so the background stays
     top = Text(pad * (width + 2 - badge.cell_len), style=CARD_STYLE).append_text(badge).append(pad, CARD_STYLE)
     top.stylize(CARD_BG)
@@ -397,21 +403,21 @@ def copy_card(console: Console, text: str, copied: bool) -> None:
     console.print()
 
 
-def render_answer(console: Console, text: str, style: str = "", copy: bool = False) -> None:
-    """Markdown, except <copy> blocks: plain text in a frame. With copy=True the last block goes
-    to the clipboard by itself (a terminal has no buttons), so it is pasted exactly as written."""
-    pos = 0
+def render_answer(console: Console, text: str, style: str = "", copy_key: bool = False) -> str:
+    """Markdown, except <copy> blocks, shown as cards. Returns the last block's text: the REPL copies
+    it when the user presses COPY_KEY (a terminal has no clickable buttons)."""
+    pos, last = 0, ""
     blocks = list(COPY_TAG.finditer(text))
     for m in blocks:
         if text[pos:m.start()].strip():
             console.print(Markdown(text[pos:m.start()].strip()), style=style)
-        done = copy and m is blocks[-1]
-        if done:
-            copy_to_clipboard(m[1], console)
-        copy_card(console, m[1], done)
+        last = m[1]
+        # shortcut: only the last card is copyable by key; add per-card keys if answers often hold several.
+        copy_card(console, m[1], copy_key and m is blocks[-1])
         pos = m.end()
     if text[pos:].strip() or pos == 0:
         console.print(Markdown(text[pos:].strip()), style=style)
+    return last
 
 
 _TRAILING = re.compile(r"(?:[ ]|\x1b\[[0-9;]*m)+(?=\r?\n)")
@@ -551,6 +557,17 @@ def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
     @kb.add("escape", "enter")
     def _(event):
         event.current_buffer.insert_text("\n")
+
+    @kb.add(COPY_KEY[0])
+    def _(event):
+        from prompt_toolkit.application import run_in_terminal
+        text = ui.last_copy
+
+        def show():
+            if text:
+                copy_to_clipboard(text, console)
+            console.print(Text("✓ copied" if text else "nothing to copy yet", style="green" if text else "dim"))
+        run_in_terminal(show)
 
     @kb.add("s-tab")
     def _(event):
