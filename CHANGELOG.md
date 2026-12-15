@@ -13,6 +13,11 @@ All notable changes to this project are documented here. The format follows
   permission requests go through offpilot's approval prompt; Ctrl+C cancels the turn.
 - `/agent` switches backend mid-session (new conversation); `/model` lists local models and the
   agent CLIs found on PATH.
+
+### Changed
+- The `/model` and `/agent` pickers use arrow keys + Enter (Esc keeps the current choice);
+  a numbered list remains when not in a terminal. Needs prompt_toolkit 3.0.52+.
+- `/exit` and Ctrl+D clear the screen, the same as on start (`--no-clear` keeps it).
 - Cloud agents are marked `☁ <agent>` in the header and prompt, with a one-time note per session on
   where the code goes.
 

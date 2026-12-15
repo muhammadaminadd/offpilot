@@ -267,15 +267,35 @@ def _default_model(models: list[str]) -> str:
     return next((m for m in models if "coder" in m.lower()), models[0])
 
 
-def pick_model(models: list[str], console: Console, agents: list[str] = ()) -> str:
-    """Pick a local model, or (when agents are given) an agent CLI, returned as 'agent:<key>'."""
+def pick_model(models: list[str], console: Console, agents: list[str] = (), current: str | None = None) -> str:
+    """Pick a local model, or (when agents are given) an agent CLI, returned as 'agent:<key>'.
+
+    In a terminal: arrow keys + Enter (Esc/Ctrl+C keeps `current`). Otherwise a numbered list."""
     default = _default_model(models) if models else f"agent:{agents[0]}"
     models = [*models, *(f"agent:{k}" for k in agents)]
-    for i, m in enumerate(models, 1):
+    current = current if current in models else default
+
+    def label(m: str) -> Text:
         # Text, not markup: model names are server data, and auto-highlight would colour the "5" in "3.5".
         name = Text.assemble(m[6:], (f"  ☁ {backends.AGENT_CLIS[m[6:]].label}", "dim")) if m.startswith(
             "agent:") else Text(m)
-        console.print(Text.assemble((f"  {i:>2} ", "cyan"), name, ("  (default)", "dim") if m == default else ""))
+        return Text.assemble(name, ("  (default)", "dim") if m == default else "")
+
+    if console.is_terminal:
+        from prompt_toolkit.formatted_text import ANSI
+        from prompt_toolkit.shortcuts import choice
+
+        def ansi(t: Text) -> ANSI:
+            with console.capture() as cap:
+                console.print(t, end="")
+            return ANSI(cap.get())
+        try:
+            return choice("Pick a model (↑/↓, Enter):", options=[(m, ansi(label(m))) for m in models],
+                          default=current)
+        except (KeyboardInterrupt, EOFError):
+            return current
+    for i, m in enumerate(models, 1):
+        console.print(Text.assemble((f"  {i:>2} ", "cyan"), label(m)))
     while True:
         try:
             raw = console.input("Pick a model number (Enter = default): ").strip()
@@ -513,7 +533,7 @@ def slash(line: str, agent: Agent, console: Console, models: list[str]) -> str |
         if not found:
             console.print("[dim]no agent CLI found on PATH (claude, agy, gemini, codex-acp)[/]")
             return None
-        choice = pick_model(["local"], console, found)
+        choice = pick_model(["local"], console, found, f"agent:{agent.spec.key}" if backend else "local")
         return "agent:" + (choice[6:] if choice.startswith("agent:") else "local")
     if cmd == "/help":
         console.print(Markdown(HELP))
@@ -553,7 +573,7 @@ def slash(line: str, agent: Agent, console: Console, models: list[str]) -> str |
         found = backends.detect()
         if arg in found:
             return f"agent:{arg}"
-        choice = arg if arg in models else pick_model(models, console, found) if not arg else None
+        choice = arg if arg in models else pick_model(models, console, found, f"agent:{agent.spec.key}" if backend else agent.cfg.model) if not arg else None
         if choice and choice.startswith("agent:"):
             return choice
         if choice is None:
@@ -695,7 +715,10 @@ def main(argv: list[str] | None = None) -> None:
         out.print(Markdown(answer) if out.is_terminal else answer, markup=False)
         return
 
-    start_screen(console, agent, clear=interactive and not (args.no_clear or cfg.no_clear))
+    clear = interactive and not (args.no_clear or cfg.no_clear)
+    start_screen(console, agent, clear=clear)
     cloud_note(console, agent)
     repl(agent, ui, console, models)
+    if clear and console.is_terminal:
+        console.clear()  # leave the terminal as clean as we found it (scrollback kept)
     console.print("[dim]bye[/]")
