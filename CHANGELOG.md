@@ -14,8 +14,8 @@ All notable changes to this project are documented here. The format follows
 - `/agent` switches backend mid-session (new conversation); `/model` lists local models and the
   agent CLIs found on PATH.
 
-- `/copy` copies the last answer to the clipboard as plain text (pbcopy, clip, wl-copy, xclip/xsel,
-  or OSC 52 over SSH).
+- Text meant to be copied (translations, messages, prompts, commands) is asked for in `<copy>` tags and
+  shown as plain text with no markdown, indent or hard wraps, so a terminal selection copies it exactly.
 
 ### Changed
 - The `/model` and `/agent` pickers use arrow keys + Enter (Esc keeps the current choice);

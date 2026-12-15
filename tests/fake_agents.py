@@ -40,6 +40,8 @@ def acp(no_auth: bool):
                 out({"jsonrpc": "2.0", "id": rid, "result": {"sessionId": sid}})
         elif method == "session/prompt":
             text = params["prompt"][0]["text"]
+            if text.startswith("(offpilot: "):  # the <copy> hint on the first message
+                text = text.split("\n\n", 1)[1]
             if text == "hello":
                 chunk("user greets", "agent_thought_chunk")
                 chunk("Hel")

@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import __version__
+from .agent import COPY_HINT
 from .client import ModelError
 from .config import Config
 from .permissions import Permissions
@@ -48,7 +49,8 @@ AGENT_CLIS = {
     a.key: a for a in (
         AgentCLI("claude", "Claude Code", "Anthropic",
                  ("claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json",
-                  "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio"),
+                  "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio",
+                  "--append-system-prompt", COPY_HINT),
                  "claude", "run `claude` in a terminal and sign in with /login"),
         AgentCLI("agy", "Antigravity", "Google", ("agy", "acp"), "acp", "run `agy login` in a terminal"),
         AgentCLI("gemini", "Gemini CLI", "Google", ("gemini", "--acp"), "acp",
@@ -176,6 +178,7 @@ class CliAgent:
     def ensure_started(self) -> None:
         if self.child is None or self.child.p.poll() is not None:
             self.child = Child(list(self.spec.argv), self.ws.root, self.spec.label)
+            self.fresh = True
             try:
                 self.start()
             except BaseException:
@@ -349,6 +352,8 @@ class AcpAgent(CliAgent):
 
     def turn(self, text: str) -> None:
         self.feedback = ""
+        if self.fresh:  # ACP has no system prompt: the hint rides on the first message
+            text, self.fresh = f"(offpilot: {COPY_HINT})\n\n{text}", False
         res = self.request("session/prompt", {"sessionId": self.session,
                                               "prompt": [{"type": "text", "text": text}]})
         if res.get("stopReason") == "refusal":

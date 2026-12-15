@@ -3,12 +3,9 @@
 from __future__ import annotations
 
 import argparse
-import base64
 import difflib
 import os
 import re
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -38,7 +35,6 @@ HELP = """\
 | `/mode [ask\\|auto-edit\\|plan\\|yolo]` | permission mode (Shift+Tab cycles) |
 | `/undo` | revert the last file change offpilot made |
 | `/diff` | `git diff` of the working tree |
-| `/copy` | copy the last answer to the clipboard (plain text) |
 | `/compact` | summarise the conversation to free context |
 | `/clear` | start a fresh conversation and clear the screen |
 | `/tokens` | context window usage |
@@ -144,7 +140,7 @@ class RichUI:
         if self.oneshot:
             self.pending = text
         else:
-            self.console.print(Markdown(text))
+            render_answer(self.console, text)
 
     def _show_thought(self):
         if self.thought:
@@ -156,7 +152,7 @@ class RichUI:
     def on_tool_start(self, call: ToolCall, change: Change | None):
         self._show_thought()
         if self.pending:
-            self.console.print(Markdown(self.pending), style="dim")
+            render_answer(self.console, self.pending, style="dim")
             self.pending = ""
         self.console.print(Text.assemble(("● ", "cyan"), (call.name, "bold"), (f"({_summary(call)})", "dim")))
         if change is not None:
@@ -330,6 +326,24 @@ class Markdown(RichMarkdown):
     elements = {**RichMarkdown.elements, "heading_open": _LeftHeading, "hr": _ShortRule}
 
 
+COPY_TAG = re.compile(r"<copy>\n?(.*?)\n?</copy>", re.S)
+
+
+def render_answer(console: Console, text: str, style: str = "") -> None:
+    """Markdown, except <copy> blocks: printed as plain text with no indent or hard wraps, so a
+    terminal selection copies exactly what the model wrote."""
+    pos = 0
+    for m in COPY_TAG.finditer(text):
+        if text[pos:m.start()].strip():
+            console.print(Markdown(text[pos:m.start()].strip()), style=style)
+        console.print(Text("── copy " + "─" * 12, style="dim cyan"))
+        console.print(Text(m[1]), soft_wrap=True, highlight=False, markup=False)
+        console.print(Text("─" * 20, style="dim cyan"))
+        pos = m.end()
+    if text[pos:].strip() or pos == 0:
+        console.print(Markdown(text[pos:].strip()), style=style)
+
+
 _TRAILING = re.compile(r"(?:[ ]|\x1b\[[0-9;]*m)+(?=\r?\n)")
 
 
@@ -437,19 +451,6 @@ def clear_screen(console: Console) -> None:
         console.file.flush()
 
 
-def copy_to_clipboard(text: str, console: Console) -> str:
-    """Copy via the OS clipboard tool; fall back to OSC 52 (works over SSH in most terminals)."""
-    tools = [["pbcopy"], ["clip"], ["wl-copy"], ["xclip", "-selection", "clipboard"], ["xsel", "-b", "-i"]]
-    for cmd in tools:
-        if shutil.which(cmd[0]):
-            data = text.encode("utf-16le" if cmd[0] == "clip" else "utf-8")
-            if subprocess.run(cmd, input=data, capture_output=True).returncode == 0:
-                return cmd[0]
-    console.file.write(f"\x1b]52;c;{base64.b64encode(text.encode()).decode()}\a")
-    console.file.flush()
-    return "terminal (OSC 52)"
-
-
 def show_user_message(console: Console, text: str) -> None:
     """Echo what the user typed as its own block, so it stands apart from the model's output."""
     lines = [("› " if i == 0 else "  ") + ln for i, ln in enumerate(text.splitlines() or [""])]
@@ -470,7 +471,7 @@ def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
     from prompt_toolkit.key_binding import KeyBindings
 
     commands = ["/help", "/model", "/agent", "/mode", "/undo", "/diff", "/compact", "/clear", "/tokens", "/init",
-                "/copy", "/exit"]
+                "/exit"]
     kb = KeyBindings()
 
     @kb.add("enter")
@@ -498,7 +499,6 @@ def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
     session = PromptSession(history=FileHistory(str(hist)), key_bindings=kb, multiline=True,
                             completer=WordCompleter(commands, sentence=True),
                             erase_when_done=True)  # the typed text is re-drawn by show_user_message
-    last = ""  # the last answer, for /copy
     while True:
         try:
             line = session.prompt(prompt_message).strip()
@@ -509,13 +509,6 @@ def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
         if not line:
             continue
         show_user_message(console, line)
-        if line.split()[0] == "/copy":
-            if last:
-                how = copy_to_clipboard(last, console)
-                console.print(f"[dim]copied {len(last)} characters via {how}[/]")
-            else:
-                console.print("[dim]nothing to copy yet[/]")
-            continue
         if line.startswith("/"):
             action = slash(line, agent, console, models)
             if action == "exit":
@@ -524,9 +517,9 @@ def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
                 agent = switch_agent(agent, action[6:], ui, console, models)
                 continue
             if action == "init":
-                last = run_turn(agent, ui, console, INIT_PROMPT) or last
+                run_turn(agent, ui, console, INIT_PROMPT)
             continue
-        last = run_turn(agent, ui, console, line) or last
+        run_turn(agent, ui, console, line)
 
 
 def run_turn(agent: Agent, ui: RichUI, console: Console, text: str) -> str | None:
@@ -738,7 +731,10 @@ def main(argv: list[str] | None = None) -> None:
         if answer is None:
             raise SystemExit(1)
         out = Console(file=TrimmedFile(sys.stdout))
-        out.print(Markdown(answer) if out.is_terminal else answer, markup=False)
+        if out.is_terminal:
+            render_answer(out, answer)
+        else:
+            out.print(COPY_TAG.sub(lambda m: m[1].strip("\n"), answer), markup=False)
         return
 
     clear = interactive and not (args.no_clear or cfg.no_clear)

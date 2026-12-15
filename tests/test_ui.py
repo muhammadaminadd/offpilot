@@ -174,14 +174,16 @@ def test_no_clear_env(monkeypatch):
     assert config.load().no_clear is False
 
 
-def test_copy_to_clipboard_osc52_fallback(monkeypatch):
-    import base64
+
+def test_copy_block_is_plain_text():
     import io
 
     from rich.console import Console
 
     from offpilot import cli
-    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
-    console = Console(file=io.StringIO())
-    assert cli.copy_to_clipboard("salom ✓", console) == "terminal (OSC 52)"
-    assert base64.b64encode("salom ✓".encode()).decode() in console.file.getvalue()
+    console = Console(file=io.StringIO(), width=30, color_system=None)
+    long = "A new model needs **lat**, long and radius values for every admin location"
+    cli.render_answer(console, f"Here it is:\n<copy>\n{long}\n</copy>\nDone.")
+    out = console.file.getvalue()
+    assert long in out  # not wrapped, markdown not rendered
+    assert "<copy>" not in out and "Here it is:" in out and "Done." in out
