@@ -172,3 +172,16 @@ def test_no_clear_env(monkeypatch):
     assert config.load().no_clear is True
     monkeypatch.setenv("OFFPILOT_NO_CLEAR", "0")
     assert config.load().no_clear is False
+
+
+def test_copy_to_clipboard_osc52_fallback(monkeypatch):
+    import base64
+    import io
+
+    from rich.console import Console
+
+    from offpilot import cli
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    console = Console(file=io.StringIO())
+    assert cli.copy_to_clipboard("salom ✓", console) == "terminal (OSC 52)"
+    assert base64.b64encode("salom ✓".encode()).decode() in console.file.getvalue()

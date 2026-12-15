@@ -14,6 +14,9 @@ All notable changes to this project are documented here. The format follows
 - `/agent` switches backend mid-session (new conversation); `/model` lists local models and the
   agent CLIs found on PATH.
 
+- `/copy` copies the last answer to the clipboard as plain text (pbcopy, clip, wl-copy, xclip/xsel,
+  or OSC 52 over SSH).
+
 ### Changed
 - The `/model` and `/agent` pickers use arrow keys + Enter (Esc keeps the current choice);
   a numbered list remains when not in a terminal. Needs prompt_toolkit 3.0.52+.

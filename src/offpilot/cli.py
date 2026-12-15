@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import difflib
 import os
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -35,6 +38,7 @@ HELP = """\
 | `/mode [ask\\|auto-edit\\|plan\\|yolo]` | permission mode (Shift+Tab cycles) |
 | `/undo` | revert the last file change offpilot made |
 | `/diff` | `git diff` of the working tree |
+| `/copy` | copy the last answer to the clipboard (plain text) |
 | `/compact` | summarise the conversation to free context |
 | `/clear` | start a fresh conversation and clear the screen |
 | `/tokens` | context window usage |
@@ -433,6 +437,19 @@ def clear_screen(console: Console) -> None:
         console.file.flush()
 
 
+def copy_to_clipboard(text: str, console: Console) -> str:
+    """Copy via the OS clipboard tool; fall back to OSC 52 (works over SSH in most terminals)."""
+    tools = [["pbcopy"], ["clip"], ["wl-copy"], ["xclip", "-selection", "clipboard"], ["xsel", "-b", "-i"]]
+    for cmd in tools:
+        if shutil.which(cmd[0]):
+            data = text.encode("utf-16le" if cmd[0] == "clip" else "utf-8")
+            if subprocess.run(cmd, input=data, capture_output=True).returncode == 0:
+                return cmd[0]
+    console.file.write(f"\x1b]52;c;{base64.b64encode(text.encode()).decode()}\a")
+    console.file.flush()
+    return "terminal (OSC 52)"
+
+
 def show_user_message(console: Console, text: str) -> None:
     """Echo what the user typed as its own block, so it stands apart from the model's output."""
     lines = [("› " if i == 0 else "  ") + ln for i, ln in enumerate(text.splitlines() or [""])]
@@ -453,7 +470,7 @@ def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
     from prompt_toolkit.key_binding import KeyBindings
 
     commands = ["/help", "/model", "/agent", "/mode", "/undo", "/diff", "/compact", "/clear", "/tokens", "/init",
-                "/exit"]
+                "/copy", "/exit"]
     kb = KeyBindings()
 
     @kb.add("enter")
@@ -481,6 +498,7 @@ def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
     session = PromptSession(history=FileHistory(str(hist)), key_bindings=kb, multiline=True,
                             completer=WordCompleter(commands, sentence=True),
                             erase_when_done=True)  # the typed text is re-drawn by show_user_message
+    last = ""  # the last answer, for /copy
     while True:
         try:
             line = session.prompt(prompt_message).strip()
@@ -491,6 +509,13 @@ def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
         if not line:
             continue
         show_user_message(console, line)
+        if line.split()[0] == "/copy":
+            if last:
+                how = copy_to_clipboard(last, console)
+                console.print(f"[dim]copied {len(last)} characters via {how}[/]")
+            else:
+                console.print("[dim]nothing to copy yet[/]")
+            continue
         if line.startswith("/"):
             action = slash(line, agent, console, models)
             if action == "exit":
@@ -499,9 +524,9 @@ def repl(agent: Agent, ui: RichUI, console: Console, models: list[str]) -> None:
                 agent = switch_agent(agent, action[6:], ui, console, models)
                 continue
             if action == "init":
-                run_turn(agent, ui, console, INIT_PROMPT)
+                last = run_turn(agent, ui, console, INIT_PROMPT) or last
             continue
-        run_turn(agent, ui, console, line)
+        last = run_turn(agent, ui, console, line) or last
 
 
 def run_turn(agent: Agent, ui: RichUI, console: Console, text: str) -> str | None:
@@ -573,7 +598,8 @@ def slash(line: str, agent: Agent, console: Console, models: list[str]) -> str |
         found = backends.detect()
         if arg in found:
             return f"agent:{arg}"
-        choice = arg if arg in models else pick_model(models, console, found, f"agent:{agent.spec.key}" if backend else agent.cfg.model) if not arg else None
+        current = f"agent:{agent.spec.key}" if backend else agent.cfg.model
+        choice = arg if arg in models else pick_model(models, console, found, current) if not arg else None
         if choice and choice.startswith("agent:"):
             return choice
         if choice is None:
