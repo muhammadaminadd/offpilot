@@ -368,6 +368,35 @@ def copy_to_clipboard(text: str, console: Console) -> None:
     console.file.flush()
 
 
+CARD_BG = "on #1e2129"
+CARD_STYLE = "#e6e6e6 " + CARD_BG
+
+
+def copy_card(console: Console, text: str, copied: bool) -> None:
+    """A filled card as wide as its text (not the terminal: reflow-safe), with the copy state in
+    the top-right corner, like a code block in a chat app."""
+    badge = Text.assemble(("✓ copied", "green") if copied else ("⧉ copy", "dim"))
+    if console.no_color or console.color_system is None:
+        console.print(Text.assemble(("── ", "dim"), badge, (" ──", "dim")))
+        console.print(Text(text), highlight=False)
+        console.print(Text("─" * 20, style="dim"))
+        return
+    inner = max(10, min(console.width - 4, 100))
+    lines = [ln for para in text.split("\n") for ln in (Text(para).wrap(console, inner) or [Text("")])]
+    width = max(max(ln.cell_len for ln in lines), badge.cell_len + 2)
+    pad = "\u00a0"  # NBSP: not trimmed, so the background stays
+    top = Text(pad * (width + 2 - badge.cell_len), style=CARD_STYLE).append_text(badge).append(pad, CARD_STYLE)
+    top.stylize(CARD_BG)
+    rows = [top]
+    for ln in lines:
+        rows.append(Text(pad + ln.plain + pad * (width - ln.cell_len + 1) + pad, style=CARD_STYLE))
+    rows.append(Text(pad * (width + 3), style=CARD_STYLE))
+    console.print()
+    for r in rows:
+        console.print(r, highlight=False, soft_wrap=True)
+    console.print()
+
+
 def render_answer(console: Console, text: str, style: str = "", copy: bool = False) -> None:
     """Markdown, except <copy> blocks: plain text in a frame. With copy=True the last block goes
     to the clipboard by itself (a terminal has no buttons), so it is pasted exactly as written."""
@@ -376,13 +405,10 @@ def render_answer(console: Console, text: str, style: str = "", copy: bool = Fal
     for m in blocks:
         if text[pos:m.start()].strip():
             console.print(Markdown(text[pos:m.start()].strip()), style=style)
-        console.print(Text("── copy " + "─" * 12, style="dim cyan"))
-        console.print(Text(m[1]), highlight=False, markup=False)
-        if copy and m is blocks[-1]:
+        done = copy and m is blocks[-1]
+        if done:
             copy_to_clipboard(m[1], console)
-            console.print(Text.assemble(("─" * 8, "dim cyan"), (" ✓ copied ", "green"), ("─" * 2, "dim cyan")))
-        else:
-            console.print(Text("─" * 20, style="dim cyan"))
+        copy_card(console, m[1], done)
         pos = m.end()
     if text[pos:].strip() or pos == 0:
         console.print(Markdown(text[pos:].strip()), style=style)
