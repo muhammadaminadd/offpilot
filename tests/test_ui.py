@@ -210,3 +210,14 @@ def test_copy_card_is_not_copied_until_asked(monkeypatch):
     console = Console(file=io.StringIO(), width=40, color_system=None)
     last = cli.render_answer(console, "<copy>one</copy> and <copy>\ntwo\n</copy>", copy_key=True)
     assert last == "two" and console.file.getvalue().count("Ctrl+O") == 1
+
+
+def test_quoted_answer_becomes_a_card():
+    import io
+
+    from rich.console import Console
+
+    from offpilot import cli
+    console = Console(file=io.StringIO(), width=60, color_system=None)
+    assert cli.render_answer(console, '"Hello, how are you?"', copy_key=True) == "Hello, how are you?"
+    assert cli.render_answer(console, 'He said "hi" to me.', copy_key=True) == ""

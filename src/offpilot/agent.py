@@ -17,7 +17,9 @@ from .tools import TOOL_NAMES, WRITE_TOOLS, Change, ToolError, Workspace, openai
 INSTRUCTION_FILES = ("AGENTS.md", "OFFPILOT.md", "CLAUDE.md", ".github/copilot-instructions.md")
 COPY_HINT = ("When the user asks for text they will copy and paste elsewhere (a translation, a message, "
              "a prompt, a command, a snippet), put exactly that text between <copy> and </copy>, with no "
-             "markdown inside: offpilot shows it as plain text, ready to copy. Use it only for such text.")
+             "quotes and no markdown inside: offpilot shows it as a card with a copy button. Use it only for "
+             "such text. Example: user: translate to English: rahmat, ertaga ko'rishamiz -> you: "
+             "<copy>Thank you, see you tomorrow.</copy>")
 SUMMARY_PREFIX = "Summary of the earlier conversation:\n"
 NUDGE = "(offpilot: your last reply was empty. Continue the task: call a tool, or give your final answer.)"
 PARSE_NUDGE = ("(offpilot: the model server could not parse your last reply and dropped it. Reply again; to "

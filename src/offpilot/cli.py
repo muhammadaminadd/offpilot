@@ -357,6 +357,7 @@ class Markdown(RichMarkdown):
 
 
 COPY_TAG = re.compile(r"<copy>\n?(.*?)\n?</copy>", re.S)
+QUOTED = re.compile(r"\*{0,2}[\"“](.+)[\"”]\*{0,2}", re.S)
 
 
 def copy_to_clipboard(text: str, console: Console) -> None:
@@ -406,6 +407,8 @@ def copy_card(console: Console, text: str, copy_key: bool) -> None:
 def render_answer(console: Console, text: str, style: str = "", copy_key: bool = False) -> str:
     """Markdown, except <copy> blocks, shown as cards. Returns the last block's text: the REPL copies
     it when the user presses COPY_KEY (a terminal has no clickable buttons)."""
+    if "<copy>" not in text and (q := QUOTED.fullmatch(text.strip())):
+        text = f"<copy>{q[1]}</copy>"  # small models often answer a translation as one quoted line
     pos, last = 0, ""
     blocks = list(COPY_TAG.finditer(text))
     for m in blocks:
