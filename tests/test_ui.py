@@ -187,3 +187,14 @@ def test_copy_block_is_plain_text():
     out = console.file.getvalue()
     assert long in out  # not wrapped, markdown not rendered
     assert "<copy>" not in out and "Here it is:" in out and "Done." in out
+
+
+def test_start_ollama_needs_the_binary(monkeypatch):
+    import io
+
+    from rich.console import Console
+
+    from offpilot import cli
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    monkeypatch.setattr(cli.subprocess, "Popen", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
+    assert cli.start_ollama(Console(file=io.StringIO())) == []

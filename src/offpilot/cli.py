@@ -6,7 +6,10 @@ import argparse
 import difflib
 import os
 import re
+import shutil
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 from rich.cells import cell_len
@@ -230,6 +233,29 @@ def render_diff(change: Change, max_lines: int = 120):
 
 # ---------------------------------------------------------------- connection
 
+def start_ollama(console: Console) -> list:
+    """Ollama is installed but not running: start `ollama serve` in the background (it keeps running
+    after offpilot exits, as with the Ollama app) and wait for it."""
+    if not shutil.which("ollama"):
+        return []
+    log = config.config_dir() / "ollama.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    # Settings that suit a coding agent; the user's own environment wins.
+    env = {"OLLAMA_CONTEXT_LENGTH": "32768", "OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "q8_0",
+           **os.environ}
+    detach = {"creationflags": 0x00000008 | 0x00000200} if os.name == "nt" else {"start_new_session": True}
+    with console.status("[dim]starting Ollama…[/]"):
+        with open(log, "ab") as out:
+            subprocess.Popen(["ollama", "serve"], stdout=out, stderr=out, stdin=subprocess.DEVNULL, env=env,
+                             **detach)
+        for _ in range(40):
+            time.sleep(0.25)
+            if found := client.discover():
+                console.print(f"[dim]started Ollama (log: {log})[/]")
+                return found
+    return []
+
+
 def connect(cfg: config.Config, console: Console, interactive: bool) -> list[str]:
     """Fill cfg.base_url and cfg.model. Returns the server's model list."""
     if cfg.base_url:
@@ -240,7 +266,7 @@ def connect(cfg: config.Config, console: Console, interactive: bool) -> list[str
             console.print(f"[red]{e}[/]\nIs the server running? Check base_url / OFFPILOT_BASE_URL.")
             raise SystemExit(1) from None
     else:
-        found = client.discover()
+        found = client.discover() or start_ollama(console)
         if not found:
             console.print(NO_SERVER)
             raise SystemExit(1)
